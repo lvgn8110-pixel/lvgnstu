@@ -1472,13 +1472,17 @@ async function restoreObj(o) {
   const old = Object.keys(S.voc); S.st = normSt(o.st); S.voc = o.voc || {}; save(); new Set(old.concat(Object.keys(S.voc))).forEach(saveDay);
   if (Array.isArray(o.notes) && window.LVNOTES) await window.LVNOTES.replaceAll(o.notes);
 }
-// ---------- lịch thi tự cập nhật (file exams.json do GitHub Actions + Gemini cập nhật hằng tuần)
+// ---------- lịch thi tự cập nhật (file exams.json do GitHub Actions cập nhật hằng tuần)
+// Commit của GitHub Actions không làm GitHub Pages dựng lại web, nên đọc thêm bản mới nhất trong kho
+// (raw.githubusercontent.com) và dùng bản nào có ngày "updated" mới hơn.
 let EXAUTO = null;
 async function loadExams() {
   if (!/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.hostname)) return;
+  const get = async u => { try { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) return null; const o = await r.json(); return o && Array.isArray(o.exams) ? o : null; } catch (e) { return null; } };
+  const gh = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i), repo = (location.pathname.split('/')[1] || '').replace(/[^\w.-]/g, '');
   try {
-    const r = await fetch('exams.json', { cache: 'no-store' }); if (!r.ok) return;
-    const o = await r.json(); if (!o || !Array.isArray(o.exams)) return;
+    const [a, b] = await Promise.all([gh && repo ? get('https://raw.githubusercontent.com/' + gh[1] + '/' + repo + '/main/exams.json') : null, get('exams.json')]);
+    const o = a && (!b || String(a.updated || '') >= String(b.updated || '')) ? a : b; if (!o) return;
     const L = o.exams.filter(e => e && /^(sat|hsa|thpt|ielts)$/.test(e.g) && /^\d{4}-\d{2}-\d{2}$/.test(e.d) && ST[e.st]);
     if (!L.length) return;
     EX.splice(0, EX.length, ...L.map(e => ({ g: e.g, d: e.d, st: e.st, reg: e.reg ? String(e.reg) : undefined, note: e.note ? String(e.note) : undefined })));
