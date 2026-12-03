@@ -1,15 +1,18 @@
 {
-  "updated": null,
+  "updated": "2026-12-04",
   "sources": {
     "sat": {
       "url": "https://satsuite.collegeboard.org/sat/dates-deadlines",
-      "ok": null,
-      "checked": null
+      "checked": "2026-12-04",
+      "ok": true,
+      "found": 12
     },
     "hsa": {
       "url": "https://hsa.edu.vn/lich-thi/lich-thi-hsa",
-      "ok": null,
-      "checked": null
+      "checked": "2026-12-04",
+      "ok": true,
+      "found": 0,
+      "msg": "Trang chưa có lịch mới (ngày gần nhất trên trang: 23/05/2026)"
     }
   },
   "exams": [
@@ -17,25 +20,32 @@
       "g": "sat",
       "d": "2026-12-05",
       "st": "ct",
-      "reg": "Đã hết hạn đăng ký (20/11 · muộn 24/11/2026)"
+      "reg": "Đã hết hạn đăng ký (20/11/2026)"
     },
     {
       "g": "sat",
       "d": "2027-03-06",
       "st": "ct",
-      "reg": "Hạn 19/02/2027 · muộn 23/02/2027"
+      "reg": "Hạn đăng ký 19/02/2027 · muộn 23/02/2027"
     },
     {
       "g": "sat",
       "d": "2027-05-01",
       "st": "ct",
-      "reg": "Hạn 16/04/2027 · muộn 20/04/2027"
+      "reg": "Hạn đăng ký 16/04/2027 · muộn 20/04/2027"
     },
     {
       "g": "sat",
       "d": "2027-06-05",
       "st": "ct",
-      "reg": "Hạn 21/05/2027 · muộn 25/05/2027"
+      "reg": "Hạn đăng ký 21/05/2027 · muộn 25/05/2027"
+    },
+    {
+      "g": "thpt",
+      "d": "2027-06-11",
+      "st": "dk",
+      "reg": "Thi 11–12/6/2027",
+      "note": "Kỳ thi của khóa 2k9 (lớp 12 năm học 2026–2027), chưa phải kỳ của bạn."
     },
     {
       "g": "sat",
@@ -63,6 +73,13 @@
       "st": "dk"
     },
     {
+      "g": "hsa",
+      "d": "2028-03-04",
+      "st": "ut",
+      "reg": "Thường mở đăng ký từ cuối tháng 11 năm trước",
+      "note": "Kỳ HSA của bạn (khi học lớp 12). Ngày ước tính theo nhịp năm 2026 (đợt 1 ngày 7–8/3) — sửa lại khi ĐHQGHN công bố."
+    },
+    {
       "g": "sat",
       "d": "2028-03-04",
       "st": "dk"
@@ -79,24 +96,10 @@
     },
     {
       "g": "thpt",
-      "d": "2027-06-11",
-      "st": "dk",
-      "reg": "Thi 11–12/6/2027",
-      "note": "Kỳ thi của khóa 2k9 (lớp 12 năm học 2026–2027), chưa phải kỳ của bạn."
-    },
-    {
-      "g": "thpt",
       "d": "2028-06-11",
       "st": "dk",
       "reg": "Thi 11–12/6/2028",
       "note": "Kỳ thi của bạn. QĐ 2308/QĐ-BGDĐT (06/8/2026): thi tốt nghiệp dự kiến 11–12/6 hằng năm. Khối A01 xét Toán + Vật lý + Tiếng Anh; Ngữ văn là môn thi bắt buộc."
-    },
-    {
-      "g": "hsa",
-      "d": "2028-03-04",
-      "st": "ut",
-      "reg": "Thường mở đăng ký từ cuối tháng 11 năm trước",
-      "note": "Kỳ HSA của bạn (khi học lớp 12). Ngày ước tính theo nhịp năm 2026 (đợt 1 ngày 7–8/3) — sửa lại khi ĐHQGHN công bố."
     }
   ]
 }
