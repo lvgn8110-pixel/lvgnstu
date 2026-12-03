@@ -1,16 +1,11 @@
-/* LvgnStu — cấu hình riêng của bạn.
-   Bước 3.7 trong README.md: dán cấu hình Firebase của bạn vào chỗ "firebase" bên dưới
-   (Firebase → Project settings → General → Your apps → SDK setup and configuration → Config).
-   Để trống thì LvgnStu vẫn chạy, nhưng dữ liệu chỉ lưu trên trình duyệt của máy đang dùng. */
 window.LVCFG = {
   firebase: {
-    apiKey: 'DIEN_apiKey',
-    authDomain: 'DIEN.firebaseapp.com',
-    projectId: 'DIEN_projectId',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: 'DIEN_appId'
+   apiKey: "AIzaSyBZ7a8iFroohsV-YuhNyZRZsSsCN1VzRP4",
+  authDomain: "lvgnstu.firebaseapp.com",
+  projectId: "lvgnstu",
+  storageBucket: "lvgnstu.firebasestorage.app",
+  messagingSenderId: "518814732881",
+  appId: "1:518814732881:web:6f9c9223ce1a861e6d9e70"
   },
-  // Gmail duy nhất được dùng LvgnStu (phải trùng với email trong firestore.rules)
-  allowEmail: 'DIEN_email_cua_ban@gmail.com'
+  allowEmail: "lvgn8110@gmail.com"
 };
