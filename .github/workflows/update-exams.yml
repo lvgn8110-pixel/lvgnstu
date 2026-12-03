@@ -1,0 +1,43 @@
+name: Cập nhật lịch thi
+
+on:
+  schedule:
+    - cron: '17 1 * * 1'   # 8:17 sáng thứ Hai, giờ Việt Nam
+  workflow_dispatch:        # cho phép bấm "Run workflow" để chạy ngay
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Kiểm tra lịch thi trên trang chính thức
+        id: upd
+        continue-on-error: true
+        run: node scripts/update-exams.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+
+      - name: Lưu exams.json
+        if: always()
+        run: |
+          if git diff --quiet -- exams.json; then echo "Không có gì thay đổi"; exit 0; fi
+          git config user.name "lvgnstu-bot"
+          git config user.email "lvgnstu-bot@users.noreply.github.com"
+          git add exams.json
+          git commit -m "Tự cập nhật lịch thi"
+          git push
+
+      - name: Báo lỗi nếu có nguồn chưa kiểm tra được
+        if: steps.upd.outcome == 'failure'
+        run: |
+          echo "Có nguồn lịch thi chưa kiểm tra được — mở trang Lịch thi của LvgnStu để xem."
+          exit 1
