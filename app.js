@@ -1151,11 +1151,27 @@ function reviewDue() {
 
 // ---------- phản xạ (popup)
 let lastPop = Date.now();
-function pickWord() { const ws = allW().filter(w => w.w && w.vi); if (!ws.length) return null; const t = today(), pool = []; for (const w of ws) { const n = w.mem ? 1 : w.nx <= t ? 5 : 2; for (let i = 0; i < n; i++) pool.push(w); } return pool[Math.floor(Math.random() * pool.length)]; }
+// Xáo kiểu rút bài: mỗi vòng hỏi lần lượt mọi từ CHƯA THUỘC theo thứ tự ngẫu nhiên, không lặp, hết vòng mới xáo lại.
+// Từ đã tick "Đã thuộc" không bao giờ được hỏi; tick giữa vòng thì từ đó bị bỏ khỏi vòng ngay.
+let popQ = LS.get('lv_popq') || [], popLast = LS.get('lv_poplast') || '';
+function pickWord() {
+  const by = new Map(allW().map(w => [w.id, w]));
+  const ok = w => w && !w.mem && String(w.w || '').trim() && String(w.vi || '').trim();
+  popQ = (Array.isArray(popQ) ? popQ : []).filter(id => ok(by.get(id)));
+  if (!popQ.length) {
+    const ids = [...by.values()].filter(ok).map(w => w.id);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    if (ids.length > 1 && ids[0] === popLast) ids.push(ids.shift()); // không hỏi lại đúng từ vừa hỏi khi sang vòng mới
+    popQ = ids;
+  }
+  const id = popQ.shift(); if (!id) return null;
+  popLast = id; LS.set('lv_popq', popQ); LS.set('lv_poplast', popLast);
+  return by.get(id);
+}
 function popWord(auto) {
   if (modalEl || $('.lock')) return;
   if (auto && (S.busy || (P.run && P.mode === 'focus'))) { if (P.run && P.mode === 'focus') pendPop = true; return; }
-  const w = pickWord(); if (!w) return; lastPop = Date.now();
+  const w = pickWord(); if (!w) { if (!auto) toast('Không còn từ chưa thuộc nào để hỏi'); return; } lastPop = Date.now();
   const ev = Math.random() < .5;
   const head = '<div class="row"><span class="chip">Phản xạ từ vựng</span><span class="sp"></span><button class="btn sm gh" data-x>Để sau</button></div>';
   const ans = '<div id="ans" hidden style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px"><div class="word" style="font-size:26px">' + esc(w.w) + ' <span class="ipa">' + esc(w.ipa) + '</span></div><p style="margin:4px 0 0;font-size:18px"><b>' + esc(w.vi) + '</b></p>' + (w.en ? '<p class="mut" style="margin:4px 0 0">' + esc(w.en) + '</p>' : '') + (w.ex && w.ex[0] ? '<p class="sm" style="margin:8px 0 0"><i>' + esc(w.ex[0]) + '</i></p>' : '') + '</div>';
