@@ -1,27 +1,21 @@
 {
-  "updated": "2026-12-04",
+  "updated": "2026-12-07",
   "sources": {
     "sat": {
       "url": "https://satsuite.collegeboard.org/sat/dates-deadlines",
-      "checked": "2026-12-04",
+      "checked": "2026-12-07",
       "ok": true,
-      "found": 12
+      "found": 11
     },
     "hsa": {
       "url": "https://hsa.edu.vn/lich-thi/lich-thi-hsa",
-      "checked": "2026-12-04",
+      "checked": "2026-12-07",
       "ok": true,
       "found": 0,
       "msg": "Trang chưa có lịch mới (ngày gần nhất trên trang: 23/05/2026)"
     }
   },
   "exams": [
-    {
-      "g": "sat",
-      "d": "2026-12-05",
-      "st": "ct",
-      "reg": "Đã hết hạn đăng ký (20/11/2026)"
-    },
     {
       "g": "sat",
       "d": "2027-03-06",
