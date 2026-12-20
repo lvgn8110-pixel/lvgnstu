@@ -72,15 +72,36 @@ reg('tasks', v => {
 // PROCESS — nhật ký tiến độ & Streak
 // =====================================================================
 const PX = {
-  ielts: { n: 'IELTS', col: 'var(--c-ielts)', parts: [['l', 'Listening'], ['r', 'Reading'], ['w', 'Writing'], ['s', 'Speaking']], max: 9, step: .5, goal: 8.5, unit: '/9', tot: p => { const v = ['l', 'r', 'w', 's'].map(k => p[k]); if (v.some(x => x == null)) return null; return Math.round(v.reduce((a, b) => a + b, 0) / 4 * 2) / 2; }, totN: 'Overall', fmt: x => vn(x, 1) },
-  sat: { n: 'SAT', col: 'var(--c-sat)', parts: [['rw', 'Reading & Writing'], ['m', 'Math']], min: 200, max: 800, step: 10, goal: 1500, unit: '/1600', tot: p => p.rw == null || p.m == null ? null : p.rw + p.m, totN: 'Tổng', fmt: x => x == null ? '—' : String(x) },
-  hsa: { n: 'HSA', col: 'var(--c-hsa)', parts: [['p1', 'Toán học & xử lý số liệu'], ['p2', 'Văn học – Ngôn ngữ'], ['p3', 'Khoa học / Tiếng Anh']], max: 50, step: 1, goal: 130, unit: '/150', tot: p => ['p1', 'p2', 'p3'].some(k => p[k] == null) ? null : p.p1 + p.p2 + p.p3, totN: 'Tổng', fmt: x => vn0(x) },
-  thpt: { n: 'THPT A01', col: 'var(--c-thpt)', parts: [['toan', 'Toán'], ['ly', 'Vật lý'], ['anh', 'Tiếng Anh']], max: 10, step: .05, goal: 27, unit: '/30', tot: p => ['toan', 'ly', 'anh'].some(k => p[k] == null) ? null : Math.round((p.toan + p.ly + p.anh) * 100) / 100, totN: 'Tổng A01', fmt: x => vn0(x) },
+  ielts: { n: 'IELTS', col: 'var(--c-ielts)', parts: [['l', 'Listening'], ['r', 'Reading'], ['w', 'Writing'], ['s', 'Speaking']], max: 9, step: .5, goal: 8.5, pgoal: { l: 8.5, r: 8.5, w: 8, s: 8 }, unit: '/9', tot: p => { const v = ['l', 'r', 'w', 's'].map(k => p[k]); if (v.some(x => x == null)) return null; return Math.round(v.reduce((a, b) => a + b, 0) / 4 * 2) / 2; }, totN: 'Overall', fullN: 'Full 4 kỹ năng', fmt: x => vn(x, 1) },
+  sat: { n: 'SAT', col: 'var(--c-sat)', parts: [['rw', 'Reading & Writing'], ['m', 'Math']], min: 200, max: 800, step: 10, goal: 1500, pgoal: { rw: 750, m: 750 }, unit: '/1600', tot: p => p.rw == null || p.m == null ? null : p.rw + p.m, totN: 'Tổng', fullN: 'Full test', fmt: x => x == null ? '—' : String(x) },
+  hsa: { n: 'HSA', col: 'var(--c-hsa)', parts: [['p1', 'Toán học & xử lý số liệu'], ['p2', 'Văn học – Ngôn ngữ'], ['p3', 'Khoa học / Tiếng Anh']], max: 50, step: 1, goal: 130, pgoal: { p1: 45, p2: 42, p3: 43 }, unit: '/150', tot: p => ['p1', 'p2', 'p3'].some(k => p[k] == null) ? null : p.p1 + p.p2 + p.p3, totN: 'Tổng', fullN: 'Full đề', fmt: x => vn0(x) },
+  thpt: { n: 'THPT A01', col: 'var(--c-thpt)', parts: [['toan', 'Toán'], ['ly', 'Vật lý'], ['anh', 'Tiếng Anh']], max: 10, step: .05, goal: 27, pgoal: { toan: 9, ly: 9, anh: 9 }, unit: '/30', tot: p => ['toan', 'ly', 'anh'].some(k => p[k] == null) ? null : Math.round((p.toan + p.ly + p.anh) * 100) / 100, totN: 'Tổng A01', fullN: 'Full 3 môn', fmt: x => vn0(x) },
   khac: { n: 'Khác', col: 'var(--c-khac)', parts: [['sc', 'Điểm']], max: 1e6, step: .01, goal: null, unit: '', tot: p => p.sc == null ? null : p.sc, totN: 'Điểm', fmt: x => vn0(x) }
 };
+// ---- tab tự tạo (trong mục Khác): S.st.pcus = [{ id, n, col, agg: 'sum'|'avg'|'none', parts: [{ k, n, min, max }], goal }]
+const pcus = () => Array.isArray(S.st.pcus) ? S.st.pcus : (S.st.pcus = []);
+const CCOL = ['#7a5fb6', '#46659f', '#2f7a79', '#21795a', '#94621a', '#c2571a', '#b3404f', '#8b5170', '#5e5590', '#8c6658'];
+function cusX(c) {
+  const ps = (c.parts || []).filter(x => x && x.k), keys = ps.map(x => x.k);
+  const mx = Math.max(...ps.map(x => +x.max || 10), 1), mn = Math.min(...ps.map(x => +x.min || 0));
+  const sum = ps.reduce((a, x) => a + (+x.max || 10), 0);
+  const agg = keys.length < 2 ? 'none' : c.agg || 'sum';
+  return {
+    n: c.n || 'Tab mới', col: c.col || 'var(--c-khac)', cus: c, parts: ps.map(x => [x.k, x.n || 'Tiêu chí']), pmax: Object.fromEntries(ps.map(x => [x.k, +x.max || 10])), pmin: Object.fromEntries(ps.map(x => [x.k, +x.min || 0])),
+    min: mn, max: mx, step: .01, goal: c.goal ?? null, pgoal: c.pgoal || {}, unit: agg === 'sum' ? '/' + vn0(sum) : agg === 'avg' ? '/' + vn0(mx) : '',
+    tot: keys.length === 1 ? (p => p[keys[0]] == null ? null : p[keys[0]]) : agg === 'none' ? (() => null) : (p => { if (keys.some(k => p[k] == null)) return null; const t = keys.reduce((a, k) => a + p[k], 0); return Math.round((agg === 'avg' ? t / keys.length : t) * 100) / 100; }),
+    totN: agg === 'avg' ? 'Trung bình' : 'Tổng', fullN: 'Đủ ' + keys.length + ' tiêu chí', fmt: x => vn0(x), agg
+  };
+}
+const pxKeys = () => Object.keys(PX).concat(pcus().map(c => 'c_' + c.id));
+const px = k => { if (PX[k]) return PX[k]; const c = pcus().find(x => 'c_' + x.id === k); return c ? cusX(c) : PX.khac; };
 const PK = { that: 'Thi thật', thu: 'Thi thử', luyen: 'Luyện tập' };
 const prog = () => Array.isArray(S.st.prog) ? S.st.prog : (S.st.prog = []);
-const pgoal = k => { const g = (S.st.pgoal || {})[k]; return g != null ? g : PX[k].goal; };
+// mục tiêu: 'tot' = điểm tổng (full), hoặc mã kỹ năng
+const pgoal = (k, part = 'tot') => { const G = S.st.pgoal || {}, X = px(k); const g = part === 'tot' ? G[k] : G[k + ':' + part]; return g != null ? g : part === 'tot' ? X.goal : ((X.pgoal || {})[part] ?? null); };
+const pmaxOf = (X, k) => (X.pmax && X.pmax[k] != null) ? X.pmax[k] : X.max;
+const pminOf = (X, k) => (X.pmin && X.pmin[k] != null) ? X.pmin[k] : (X.min || 0);
+let PSUB = {};
 let PT = 'ielts';
 // ---- streak
 const stMin = () => Math.max(1, +(S.st.set.stn || 1));
@@ -109,13 +130,14 @@ function heat(weeks) {
   }
   return h + '</div><div class="xs mut row" style="gap:6px;margin-top:6px">Ít <i class="hk l1"></i><i class="hk l2"></i><i class="hk l3"></i><i class="hk l4"></i> Nhiều (phút Pomodoro/ngày)</div>';
 }
-function chart(list, X, goal) {
-  const pts = list.filter(e => e.tot != null).sort((a, b) => a.d < b.d ? -1 : 1);
-  if (pts.length < 2) return '<p class="xs mut">Cần ít nhất 2 lần có đủ điểm thành phần để vẽ biểu đồ.</p>';
+function chart(list, X, goal, key = 'tot') {
+  const val = e => key === 'tot' ? e.tot : (e.p || {})[key];
+  const pts = list.filter(e => val(e) != null).sort((a, b) => a.d < b.d ? -1 : 1).map(e => Object.assign({}, e, { tot: val(e) }));
+  if (pts.length < 2) return '<p class="xs mut">' + (key === 'tot' ? 'Cần ít nhất 2 lần làm đủ các phần để vẽ biểu đồ điểm tổng.' : 'Cần ít nhất 2 lần có điểm phần này để vẽ biểu đồ.') + '</p>';
   const W = 640, H = 220, pl = 44, pr = 14, pt = 14, pb = 28;
   const ys = pts.map(p => p.tot).concat(goal != null ? [goal] : []);
   let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * .15 || 1; lo -= pad; hi += pad;
-  if (X.min != null) lo = Math.max(lo, X.min * X.parts.length); lo = Math.max(0, lo);
+  if (X.min != null) lo = Math.max(lo, key === 'tot' && X.agg !== 'avg' && X !== PX.ielts ? X.min * X.parts.length : X.min); lo = Math.max(0, lo);
   const t0 = pd(pts[0].d).getTime(), t1 = pd(pts[pts.length - 1].d).getTime() || t0 + 1;
   const x = d => pl + (W - pl - pr) * (t1 === t0 ? .5 : (pd(d).getTime() - t0) / (t1 - t0)), y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
   const ticks = 4, tk = []; for (let i = 0; i <= ticks; i++) tk.push(lo + (hi - lo) * i / ticks);
@@ -128,51 +150,120 @@ function chart(list, X, goal) {
   return s;
 }
 function progDialog(k, e, after) {
-  const X = PX[k], isNew = !e; e = e || { d: today(), kind: 'thu', src: '', p: {}, note: '', name: '', max: null };
-  const rawRow = k === 'ielts' ? '<div class="grid g2" style="margin-top:8px"><label class="fld"><span class="f">Listening: số câu đúng /40 (tự quy đổi)</span><input id="prl" inputmode="numeric" placeholder="ví dụ 36"></label><label class="fld"><span class="f">Reading Academic: số câu đúng /40</span><input id="prr" inputmode="numeric" placeholder="ví dụ 35"></label></div>' : '';
+  const X = px(k), isNew = !e, multi = X.parts.length > 1;
+  e = e || { d: today(), kind: 'thu', src: '', p: {}, note: '', name: '', max: null };
+  // chế độ: full (đủ các phần) hoặc part (chỉ luyện vài phần)
+  let mode = e.mode || (isNew ? 'full' : (X.parts.every(([pk]) => e.p[pk] != null) ? 'full' : 'part'));
+  const on = new Set(isNew ? X.parts.map(x => x[0]) : X.parts.filter(([pk]) => e.p[pk] != null).map(x => x[0]));
+  if (!on.size) X.parts.forEach(x => on.add(x[0]));
+  if (isNew && multi && PSUB[k] && PSUB[k] !== 'tot') { mode = 'part'; on.clear(); on.add(PSUB[k]); e.kind = 'luyen'; }
+  const rng = pk => X.max < 1e5 ? ' (' + pminOf(X, pk) + '–' + pmaxOf(X, pk) + ')' : '';
+  const rawRow = k === 'ielts' ? '<div class="grid g2" style="margin-top:8px" id="prraw"><label class="fld" data-raw="l"><span class="f">Listening: số câu đúng /40 (tự quy đổi)</span><input id="prl" inputmode="numeric" placeholder="ví dụ 36"></label><label class="fld" data-raw="r"><span class="f">Reading Academic: số câu đúng /40</span><input id="prr" inputmode="numeric" placeholder="ví dụ 35"></label></div>' : '';
   modal('<h2>' + (isNew ? 'Ghi điểm ' : 'Sửa điểm ') + esc(X.n) + '</h2><div class="grid g2"><label class="fld"><span class="f">Ngày</span><input id="pd" type="date" value="' + esc(e.d) + '"></label><label class="fld"><span class="f">Loại</span><select id="pk">' + Object.keys(PK).map(x => '<option value="' + x + '"' + (e.kind === x ? ' selected' : '') + '>' + PK[x] + '</option>').join('') + '</select></label></div>' +
     (k === 'khac' ? '<div class="grid g2" style="margin-top:12px"><label class="fld"><span class="f">Tên kỳ thi / bài</span><input id="pn" value="' + esc(e.name) + '" placeholder="Ví dụ: Thi thử chuyên Anh"></label><label class="fld"><span class="f">Thang điểm tối đa</span><input id="pm" inputmode="decimal" value="' + esc(e.max ?? '') + '" placeholder="10"></label></div>' : '') +
     '<label class="fld" style="margin-top:12px"><span class="f">Đề / nguồn</span><input id="ps" value="' + esc(e.src) + '" placeholder="' + (k === 'ielts' ? 'Cam 19 Test 2' : k === 'sat' ? 'Bluebook Practice Test 4' : k === 'hsa' ? 'Đề tham khảo HSA 2025' : k === 'thpt' ? 'Đề tham khảo Bộ GD&ĐT' : '') + '"></label>' +
-    '<div class="grid g' + Math.min(X.parts.length, 4 === X.parts.length ? 2 : X.parts.length) + '" style="margin-top:12px">' + X.parts.map(([pk, pn]) => '<label class="fld"><span class="f">' + esc(pn) + (X.max < 1e5 ? ' (' + (X.min || 0) + '–' + X.max + ')' : '') + '</span><input data-pp="' + pk + '" inputmode="decimal" value="' + esc(e.p[pk] == null ? '' : String(e.p[pk]).replace('.', ',')) + '"></label>').join('') + '</div>' + rawRow +
+    (multi ? '<div class="fld" style="margin-top:12px"><span class="f">Lần này làm</span><div class="seg" role="group" aria-label="Làm full hay từng phần"><button type="button" data-md="full">' + esc(X.fullN || 'Full test') + '</button><button type="button" data-md="part">Luyện từng phần</button></div>' +
+      '<div class="dchips" id="pparts" style="margin-top:8px">' + X.parts.map(([pk, pn]) => '<button type="button" class="dchip" data-on="' + pk + '">' + esc(pn) + '</button>').join('') + '</div><p class="xs mut" id="pmhint" style="margin:6px 0 0"></p></div>' : '') +
+    '<div class="grid g2" style="margin-top:12px" id="pins">' + X.parts.map(([pk, pn]) => '<label class="fld" data-pin="' + pk + '"><span class="f">' + esc(pn) + rng(pk) + '</span><input data-pp="' + pk + '" inputmode="decimal" value="' + esc(e.p[pk] == null ? '' : String(e.p[pk]).replace('.', ',')) + '"></label>').join('') + '</div>' + rawRow +
     '<p class="sm" id="ptot" style="margin:10px 0 0"></p>' +
     '<label class="fld" style="margin-top:12px"><span class="f">Ghi chú / rút kinh nghiệm</span><textarea id="pnote" rows="3" placeholder="Sai ở đâu, lần sau làm gì khác…">' + esc(e.note) + '</textarea></label>' +
     '<div class="row" style="margin-top:16px">' + (isNew ? '' : '<button class="btn gh dn" id="pdel">Xoá</button>') + '<span class="sp"></span><button class="btn gh" data-x>Huỷ</button><button class="btn" id="pok">Lưu</button></div>', m => {
     m.querySelector('[data-x]').onclick = closeModal;
-    const read = () => { const p = {}; let bad = ''; $$('[data-pp]', m).forEach(i => { const x = num(i.value); if (x == null) return; const lo = X.min || 0; if (isNaN(x) || x < lo || x > X.max) { bad = i.closest('label').querySelector('.f').textContent; return; } if (k === 'ielts' && Math.round(x * 2) !== x * 2) { bad = i.closest('label').querySelector('.f').textContent + ' (band theo bước 0,5)'; return; } if (k === 'sat' && x % 10) { bad = i.closest('label').querySelector('.f').textContent + ' (điểm SAT theo bước 10)'; return; } p[i.dataset.pp] = x; }); return { p, bad }; };
-    const upd = () => { const { p, bad } = read(), t = X.tot(p); $('#ptot').innerHTML = bad ? '<span style="color:var(--bad)">Chưa đúng: ' + esc(bad) + '</span>' : t != null ? X.totN + ': <b>' + esc(X.fmt(t)) + '</b>' + esc(X.unit) + (k === 'ielts' ? ' <span class="xs mut">(trung bình 4 kỹ năng, làm tròn tới 0,5 gần nhất; ,25 và ,75 làm tròn lên)</span>' : '') : '<span class="mut">' + X.totN + ' tự tính khi đủ điểm các phần.</span>'; };
-    $$('[data-pp]', m).forEach(i => i.oninput = upd); upd();
+    const shown = pk => !multi || mode === 'full' || on.has(pk);
+    const paint = () => {
+      $$('[data-md]', m).forEach(b => { b.classList.toggle('on', b.dataset.md === mode); b.setAttribute('aria-pressed', b.dataset.md === mode); });
+      const pp = $('#pparts', m); if (pp) pp.hidden = mode === 'full';
+      $$('[data-on]', m).forEach(b => { b.classList.toggle('on', on.has(b.dataset.on)); b.setAttribute('aria-pressed', on.has(b.dataset.on)); });
+      $$('[data-pin]', m).forEach(l => { l.hidden = !shown(l.dataset.pin); });
+      $$('[data-raw]', m).forEach(l => { l.hidden = !shown(l.dataset.raw); });
+      const h = $('#pmhint', m); if (h) h.textContent = mode === 'full' ? 'Nhập đủ điểm các phần — ' + X.totN + ' tự tính.' : 'Chọn phần bạn đã luyện; chỉ cần nhập điểm các phần đó.';
+      upd();
+    };
+    const read = () => { const p = {}; let bad = '', miss = ''; $$('[data-pp]', m).forEach(i => { const pk = i.dataset.pp; if (!shown(pk)) return; const lab = i.closest('label').querySelector('.f').textContent; const x = num(i.value); if (x == null) { if (!miss) miss = lab; return; } const lo = pminOf(X, pk), hi = pmaxOf(X, pk); if (isNaN(x) || x < lo || x > hi) { bad = lab; return; } if (k === 'ielts' && Math.round(x * 2) !== x * 2) { bad = lab + ' (band theo bước 0,5)'; return; } if (k === 'sat' && x % 10) { bad = lab + ' (điểm SAT theo bước 10)'; return; } p[pk] = x; }); return { p, bad, miss }; };
+    const upd = () => { const { p, bad } = read(), t = X.tot(p); $('#ptot').innerHTML = bad ? '<span style="color:var(--bad)">Chưa đúng: ' + esc(bad) + '</span>' : t != null ? X.totN + ': <b>' + esc(X.fmt(t)) + '</b>' + esc(X.unit) + (k === 'ielts' ? ' <span class="xs mut">(trung bình 4 kỹ năng, làm tròn tới 0,5 gần nhất; ,25 và ,75 làm tròn lên)</span>' : '') : multi && mode === 'part' ? '<span class="mut">Luyện từng phần — không tính ' + esc(X.totN) + '.</span>' : X.agg === 'none' ? '' : '<span class="mut">' + X.totN + ' tự tính khi đủ điểm các phần.</span>'; };
+    $$('[data-md]', m).forEach(b => b.onclick = () => { mode = b.dataset.md; if (mode === 'part' && $('#pk').value !== 'luyen' && isNew) $('#pk').value = 'luyen'; paint(); });
+    $$('[data-on]', m).forEach(b => b.onclick = () => { const pk = b.dataset.on; if (on.has(pk)) { if (on.size > 1) on.delete(pk); } else on.add(pk); paint(); });
+    $$('[data-pp]', m).forEach(i => i.oninput = upd); paint();
     if (k === 'ielts') { const cv = (id, tb, key) => { $(id).oninput = e2 => { const n = parseInt(e2.target.value, 10); if (!(n >= 0 && n <= 40)) return; const b = band(tb, n); $('[data-pp="' + key + '"]', m).value = b == null ? '' : String(b).replace('.', ','); upd(); }; }; cv('#prl', BL, 'l'); cv('#prr', BR, 'r'); }
     $('#pok').onclick = () => {
-      const { p, bad } = read(); if (bad) { toast('Kiểm tra lại: ' + bad); return; } if (!Object.keys(p).length) { toast('Nhập ít nhất 1 điểm'); return; }
-      const o = { d: $('#pd').value || today(), kind: $('#pk').value, src: $('#ps').value.trim(), p, note: $('#pnote').value.trim(), tot: X.tot(p) };
+      const { p, bad, miss } = read(); if (bad) { toast('Kiểm tra lại: ' + bad); return; }
+      if (multi && mode === 'full' && miss && X.agg !== 'none') { toast('Full test cần đủ điểm — còn thiếu: ' + miss + '. Nếu chỉ luyện vài phần, chọn “Luyện từng phần”.'); return; }
+      if (!Object.keys(p).length) { toast('Nhập ít nhất 1 điểm'); return; }
+      const o = { d: $('#pd').value || today(), kind: $('#pk').value, src: $('#ps').value.trim(), p, note: $('#pnote').value.trim(), tot: X.tot(p), mode: multi ? mode : 'full' };
       if (k === 'khac') { o.name = $('#pn').value.trim(); const mx = num($('#pm').value); o.max = mx && !isNaN(mx) ? mx : null; }
-      if (isNew) prog().push(Object.assign({ id: uid(), ex: k }, o)); else Object.assign(e, o);
+      if (isNew) prog().push(Object.assign({ id: uid(), ex: k }, o)); else { Object.assign(e, o); }
       save(); closeModal(); after();
     };
     const del = $('#pdel'); if (del) del.onclick = () => confirmBox('Xoá lần ghi điểm ngày ' + fd(e.d) + '?', () => { S.st.prog = prog().filter(x => x !== e); save(); after(); }, 'Xoá');
   });
 }
+// tạo / sửa tab tự tạo
+function cusDialog(c, after) {
+  const isNew = !c;
+  const d = c ? JSON.parse(JSON.stringify(c)) : { n: '', col: CCOL[pcus().length % CCOL.length], agg: 'sum', parts: [{ k: 'k' + uid().slice(0, 5), n: '', min: 0, max: 10 }], goal: null };
+  modal('<h2>' + (isNew ? 'Tab điểm mới' : 'Sửa tab “' + esc(c.n) + '”') + '</h2><p class="sm mut" style="margin-top:-6px">Tạo tab giống IELTS / SAT cho kỳ thi khác: TOEIC, VSTEP, Aptis, thi thử chuyên, HSG… Tự đặt các tiêu chí và thang điểm.</p>' +
+    '<div class="grid g2"><label class="fld"><span class="f">Tên tab</span><input id="cn" maxlength="30" value="' + esc(d.n) + '" placeholder="Ví dụ: TOEIC"></label><div class="fld"><span class="f">Màu</span><div class="row" style="gap:6px">' + CCOL.map(x => '<button type="button" class="csw' + (d.col === x ? ' on' : '') + '" data-col="' + x + '" style="background:' + x + '" aria-label="Màu ' + x + '"></button>').join('') + '</div></div></div>' +
+    '<div class="fld" style="margin-top:12px"><span class="f">Tiêu chí / kỹ năng</span><div id="cps"></div><button type="button" class="btn sm gh" id="cpadd" style="margin-top:6px">+ Thêm tiêu chí</button></div>' +
+    '<div class="grid g2" style="margin-top:12px"><label class="fld"><span class="f">Điểm tổng (khi làm đủ tiêu chí)</span><select id="cagg"><option value="sum">Cộng các tiêu chí</option><option value="avg">Trung bình các tiêu chí</option><option value="none">Không tính tổng</option></select></label><label class="fld"><span class="f">Mục tiêu điểm tổng (không bắt buộc)</span><input id="cgoal" inputmode="decimal" value="' + esc(d.goal == null ? '' : String(d.goal).replace('.', ',')) + '"></label></div>' +
+    '<div class="row" style="margin-top:16px">' + (isNew ? '' : '<button class="btn gh dn" id="cdel">Xoá tab</button>') + '<span class="sp"></span><button class="btn gh" data-x>Huỷ</button><button class="btn" id="cok">' + (isNew ? 'Tạo tab' : 'Lưu') + '</button></div>', m => {
+    m.querySelector('[data-x]').onclick = closeModal;
+    $('#cagg', m).value = d.agg || 'sum';
+    const rows = () => {
+      $('#cps', m).innerHTML = d.parts.map((x, i) => '<div class="cpr" data-i="' + i + '"><input data-f="n" placeholder="Tên tiêu chí (vd: Listening)" value="' + esc(x.n) + '" aria-label="Tên tiêu chí ' + (i + 1) + '"><input data-f="min" inputmode="decimal" value="' + esc(String(x.min ?? 0).replace('.', ',')) + '" aria-label="Điểm thấp nhất" title="Điểm thấp nhất"><span class="mut">–</span><input data-f="max" inputmode="decimal" value="' + esc(String(x.max ?? 10).replace('.', ',')) + '" aria-label="Điểm cao nhất" title="Điểm cao nhất"><button type="button" class="btn sm gh" data-up="' + i + '" aria-label="Lên"' + (i ? '' : ' disabled') + '>↑</button><button type="button" class="btn sm gh dn" data-rm="' + i + '" aria-label="Xoá tiêu chí"' + (d.parts.length > 1 ? '' : ' disabled') + '>⨯</button></div>').join('');
+      $$('.cpr', m).forEach(r => { const i = +r.dataset.i; $$('input', r).forEach(inp => inp.oninput = () => { const f = inp.dataset.f; d.parts[i][f] = f === 'n' ? inp.value : num(inp.value); }); });
+      $$('[data-rm]', m).forEach(b => b.onclick = () => { const i = +b.dataset.rm; const used = prog().some(e => e.ex === 'c_' + d.id && (e.p || {})[d.parts[i].k] != null); if (used && !b.dataset.sure) { b.dataset.sure = 1; toast('Tiêu chí này đã có điểm — bấm ⨯ lần nữa để xoá (điểm cũ của tiêu chí sẽ ẩn)'); return; } d.parts.splice(i, 1); rows(); });
+      $$('[data-up]', m).forEach(b => b.onclick = () => { const i = +b.dataset.up; [d.parts[i - 1], d.parts[i]] = [d.parts[i], d.parts[i - 1]]; rows(); });
+    };
+    rows();
+    $('#cpadd', m).onclick = () => { const last = d.parts[d.parts.length - 1] || {}; d.parts.push({ k: 'k' + uid().slice(0, 5), n: '', min: last.min ?? 0, max: last.max ?? 10 }); rows(); const L = $$('.cpr input[data-f="n"]', m); L[L.length - 1].focus(); };
+    $$('[data-col]', m).forEach(b => b.onclick = () => { d.col = b.dataset.col; $$('[data-col]', m).forEach(x => x.classList.toggle('on', x === b)); });
+    $('#cok', m).onclick = () => {
+      const n = $('#cn', m).value.trim(); if (!n) { toast('Đặt tên cho tab'); $('#cn', m).focus(); return; }
+      if (pxKeys().some(k => k !== 'c_' + d.id && norm(px(k).n) === norm(n))) { toast('Đã có tab tên này'); return; }
+      for (const [i, x] of d.parts.entries()) { x.n = (x.n || '').trim() || 'Tiêu chí ' + (i + 1); if (x.min == null || isNaN(x.min)) x.min = 0; if (x.max == null || isNaN(x.max) || x.max <= x.min) { toast('Thang điểm của “' + x.n + '” chưa đúng'); return; } }
+      const g = num($('#cgoal', m).value); if (g != null && isNaN(g)) { toast('Mục tiêu chưa đúng'); return; }
+      Object.assign(d, { n, agg: $('#cagg', m).value, goal: g });
+      if (isNew) { d.id = uid(); pcus().push(d); PT = 'c_' + d.id; } else Object.assign(c, d);
+      save(); closeModal(); after();
+    };
+    const del = $('#cdel', m); if (del) del.onclick = () => { const cnt = prog().filter(e => e.ex === 'c_' + c.id).length; confirmBox('Xoá tab “' + c.n + '”' + (cnt ? ' và ' + cnt + ' lần ghi điểm trong tab' : '') + '? Không khôi phục được.', () => { S.st.pcus = pcus().filter(x => x !== c); S.st.prog = prog().filter(e => e.ex !== 'c_' + c.id); PT = 'khac'; save(); after(); }, 'Xoá'); };
+  });
+}
 reg('process', v => {
   const draw = () => {
-    const st = streak(), X = PX[PT], L = prog().filter(e => e.ex === PT).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.id > a.id ? 1 : -1)), goal = pgoal(PT);
-    const full = L.filter(e => e.tot != null), best = full.length ? Math.max(...full.map(e => e.tot)) : null, last = full[0];
-    const lastPart = {}; X.parts.forEach(([k]) => { const e = L.find(x => x.p[k] != null); if (e) lastPart[k] = e.p[k]; });
-    const bestPart = {}; X.parts.forEach(([k]) => { const xs = L.map(x => x.p[k]).filter(x => x != null); if (xs.length) bestPart[k] = Math.max(...xs); });
+    if (!pxKeys().includes(PT)) PT = 'ielts';
+    const st = streak(), X = px(PT), multi = X.parts.length > 1, isCus = !!X.cus;
+    const L = prog().filter(e => e.ex === PT).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : (b.id > a.id ? 1 : -1));
+    let sub = PSUB[PT] || 'tot'; if (sub !== 'tot' && !X.parts.some(x => x[0] === sub)) sub = 'tot'; if (!multi || X.agg === 'none' && sub === 'tot') sub = multi ? X.parts[0][0] : 'tot'; PSUB[PT] = sub;
+    const val = e => sub === 'tot' ? e.tot : (e.p || {})[sub];
+    const has = L.filter(e => val(e) != null), goal = pgoal(PT, sub);
+    const best = has.length ? Math.max(...has.map(val)) : null, last = has[0];
+    const fmtS = x => x == null ? '—' : X.fmt(x);
+    const lastPart = {}, bestPart = {}; X.parts.forEach(([k]) => { const e = L.find(x => x.p[k] != null); if (e) lastPart[k] = e.p[k]; const xs = L.map(x => x.p[k]).filter(x => x != null); if (xs.length) bestPart[k] = Math.max(...xs); });
+    const subName = sub === 'tot' ? (X.fullN || X.totN) : (X.parts.find(x => x[0] === sub) || [, ''])[1];
+    const H = sub === 'tot' ? L : L.filter(e => (e.p || {})[sub] != null);
+    const tagOf = e => { if (!multi) return ''; const ks = X.parts.filter(([k]) => e.p[k] != null); return ks.length === X.parts.length ? '<span class="chip" style="background:color-mix(in srgb,' + X.col + ' 18%,transparent)">Full</span>' : '<span class="chip">' + esc(ks.map(x => x[1].split(' ')[0]).join(' + ')) + '</span>'; };
     const lv = (S.st.scores || []).filter(s => s.subj === 'toan' || s.subj === 'ly').slice(-8).reverse();
     v.innerHTML = '<div class="top"><div><h1>Process</h1><p class="sub">Nhật ký tiến độ của bạn: điểm từng lần thi thật, thi thử, luyện đề — và chuỗi ngày tập trung.</p></div></div>' +
       '<section class="card strk"><div class="row" style="align-items:flex-start"><div class="sk1"><div class="xs mut" style="font-weight:800;letter-spacing:.04em">STREAK</div><div class="sknum">' + st.cur + '<span> ngày liên tiếp</span></div><p class="sm" style="margin:4px 0 0">' + (st.today ? 'Hôm nay đã tập trung ✓' : st.cur ? 'Hôm nay chưa có phiên tập trung — làm ' + stMin() + ' Pomodoro để giữ chuỗi.' : 'Làm ' + stMin() + ' Pomodoro hôm nay để bắt đầu chuỗi.') + '</p><div class="row" style="margin-top:10px"><span class="pill">Dài nhất: ' + st.best + ' ngày</span><span class="pill">Tổng: ' + st.tot + ' ngày tập trung</span></div>' +
       '<div class="row" style="margin-top:12px">' + (st.today ? ((S.st.ci || {})[today()] ? '<button class="btn sm gh" id="ciun">Bỏ điểm danh hôm nay</button>' : '') : '<a class="btn sm" href="#pomodoro">Bắt đầu Pomodoro</a><button class="btn sm gh" id="ci">Điểm danh: hôm nay mình đã tập trung</button>') + '</div>' +
       '<label class="fld" style="margin-top:12px;max-width:320px"><span class="f">Một ngày tính là “tập trung” khi có ít nhất</span><select id="stn">' + [1, 2, 3, 4].map(n => '<option value="' + n + '"' + (stMin() === n ? ' selected' : '') + '>' + n + ' phiên Pomodoro hoàn thành</option>').join('') + '</select></label></div><div class="sk2">' + heat(18) + '</div></div></section>' +
-      '<div class="tabs" role="tablist" style="margin-top:16px">' + Object.keys(PX).map(k => '<button class="tab' + (PT === k ? ' on' : '') + '" data-pt="' + k + '" role="tab" aria-selected="' + (PT === k) + '">' + PX[k].n + ' · ' + prog().filter(e => e.ex === k).length + '</button>').join('') + '</div>' +
-      '<div class="grid g21"><section class="card"><div class="row"><h2 style="margin:0">' + esc(X.n) + '</h2><span class="sp"></span><button class="btn sm" id="padd">+ Ghi điểm</button></div>' +
-      (PT !== 'khac' ? '<div class="pst"><div><span class="xs mut">Gần nhất</span><b>' + (last ? esc(X.fmt(last.tot)) : '—') + '</b></div><div><span class="xs mut">Cao nhất</span><b>' + (best != null ? esc(X.fmt(best)) : '—') + '</b></div><div><span class="xs mut">Mục tiêu</span><b><input id="pgoal" value="' + esc(goal == null ? '' : String(goal).replace('.', ',')) + '" inputmode="decimal" aria-label="Mục tiêu" style="width:90px;min-height:34px;padding:4px 8px;font-weight:800"></b></div><div><span class="xs mut">Còn thiếu</span><b>' + (best != null && goal != null ? (best >= goal ? '<span style="color:var(--ok)">Đã đạt</span>' : esc(X.fmt(Math.round((goal - best) * 100) / 100))) : '—') + '</b></div></div>' + chart(L, X, goal) : '') +
-      (PT !== 'khac' && X.parts.length > 1 ? '<table class="sm" style="margin-top:10px"><thead><tr><th>Phần</th><th>Gần nhất</th><th>Cao nhất</th></tr></thead><tbody>' + X.parts.map(([k, n]) => '<tr><td>' + esc(n) + '</td><td>' + vn0(lastPart[k]) + '</td><td><b>' + vn0(bestPart[k]) + '</b></td></tr>').join('') + '</tbody></table>' : '') +
-      '</section><section class="card"><h2>Lịch sử</h2>' + (L.length ? '<ul class="plog">' + L.map(e => '<li><button class="pli" data-pe="' + esc(e.id) + '"><div class="row" style="gap:8px"><b>' + fd(e.d) + '</b><span class="chip">' + PK[e.kind] + '</span><span class="sp"></span><b style="font-size:18px">' + (e.tot != null ? esc(X.fmt(e.tot)) + (PT === 'khac' && e.max ? '/' + vn0(e.max) : '') : '') + '</b></div><div class="xs mut">' + esc([PT === 'khac' ? e.name : '', e.src].filter(Boolean).join(' · ')) + (X.parts.length > 1 ? ' · ' + X.parts.filter(([k]) => e.p[k] != null).map(([k, n]) => n.split(' ')[0] + ' ' + vn0(e.p[k])).join(' · ') : '') + '</div>' + (e.note ? '<div class="sm" style="margin-top:4px">' + esc(e.note) + '</div>' : '') + '</button></li>').join('') + '</ul>' : '<p class="mut">Chưa ghi lần nào. Bấm “+ Ghi điểm” sau mỗi lần thi thử hoặc luyện đề.</p>') + '</section></div>' +
+      '<div class="tabs" role="tablist" style="margin-top:16px">' + pxKeys().map(k => '<button class="tab' + (PT === k ? ' on' : '') + '" data-pt="' + k + '" role="tab" aria-selected="' + (PT === k) + '"' + (PX[k] ? '' : ' style="--k:' + esc(px(k).col) + '"') + '>' + (PX[k] ? '' : '<i class="dot" style="background:' + esc(px(k).col) + ';margin-right:6px"></i>') + esc(px(k).n) + ' · ' + prog().filter(e => e.ex === k).length + '</button>').join('') + '<button class="tab" id="cnew" title="Tạo tab điểm mới cho kỳ thi khác">+ Tab mới</button></div>' +
+      '<div class="grid g21"><section class="card"><div class="row"><h2 style="margin:0">' + esc(X.n) + '</h2><span class="sp"></span>' + (isCus ? '<button class="btn sm gh" id="cedit">Sửa tab</button>' : '') + '<button class="btn sm" id="padd">+ Ghi điểm' + (multi && sub !== 'tot' ? ' ' + esc(subName.split(' ')[0]) : '') + '</button></div>' +
+      (PT !== 'khac' ? (multi ? '<div class="seg psub" role="tablist" aria-label="Xem theo phần" style="margin-top:12px">' + X.parts.map(([k, n]) => '<button data-sub="' + k + '" class="' + (sub === k ? 'on' : '') + '" aria-selected="' + (sub === k) + '">' + esc(n) + '</button>').join('') + (X.agg === 'none' ? '' : '<button data-sub="tot" class="' + (sub === 'tot' ? 'on' : '') + '" aria-selected="' + (sub === 'tot') + '">' + esc(X.fullN || 'Full') + '</button>') + '</div>' : '') +
+        '<div class="pst"><div><span class="xs mut">Gần nhất</span><b>' + (last ? esc(fmtS(val(last))) : '—') + '</b>' + (last ? '<span class="xs mut">' + fds(last.d) + '</span>' : '') + '</div><div><span class="xs mut">Cao nhất</span><b>' + (best != null ? esc(fmtS(best)) : '—') + '</b></div><div><span class="xs mut">Mục tiêu</span><b><input id="pgoal" value="' + esc(goal == null ? '' : String(goal).replace('.', ',')) + '" inputmode="decimal" aria-label="Mục tiêu ' + esc(subName) + '" style="width:90px;min-height:34px;padding:4px 8px;font-weight:800"></b></div><div><span class="xs mut">Còn thiếu</span><b>' + (best != null && goal != null ? (best >= goal ? '<span style="color:var(--ok)">Đã đạt</span>' : esc(fmtS(Math.round((goal - best) * 100) / 100))) : '—') + '</b></div></div>' + chart(L, X, goal, sub) : '') +
+      (PT !== 'khac' && multi ? '<table class="sm" style="margin-top:10px"><thead><tr><th>Phần</th><th>Gần nhất</th><th>Cao nhất</th><th>Mục tiêu</th></tr></thead><tbody>' + X.parts.map(([k, n]) => { const g = pgoal(PT, k); return '<tr><td>' + esc(n) + '</td><td>' + vn0(lastPart[k]) + '</td><td><b>' + vn0(bestPart[k]) + '</b></td><td>' + (g == null ? '—' : vn0(g) + (bestPart[k] != null && bestPart[k] >= g ? ' <span style="color:var(--ok)">✓</span>' : '')) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+      (PT === 'khac' ? '<div class="card" style="margin-top:14px;background:var(--sf2);box-shadow:none"><h3>Tab điểm tự tạo</h3><p class="sm mut" style="margin:0 0 10px">Cần theo dõi kỳ thi khác (TOEIC, VSTEP, thi thử chuyên…) với nhiều tiêu chí như IELTS/SAT? Tạo một tab riêng, tự đặt tên, số tiêu chí, thang điểm và cách tính tổng.</p>' + (pcus().length ? '<div class="row" style="gap:6px;margin-bottom:10px">' + pcus().map(c => '<button class="cchip" data-go="c_' + esc(c.id) + '" style="--k:' + esc(c.col) + '"><i></i>' + esc(c.n) + ' · ' + (c.parts || []).length + ' tiêu chí</button>').join('') + '</div>' : '') + '<button class="btn sm" id="cnew2">+ Tạo tab mới</button></div>' : '') +
+      '</section><section class="card"><div class="row"><h2 style="margin:0">Lịch sử</h2><span class="sp"></span>' + (multi && sub !== 'tot' ? '<span class="xs mut">Các lần có ' + esc(subName) + ' · ' + H.length + '/' + L.length + '</span>' : '') + '</div>' + (H.length ? '<ul class="plog" style="margin-top:8px">' + H.map(e => '<li><button class="pli" data-pe="' + esc(e.id) + '"><div class="row" style="gap:8px"><b>' + fd(e.d) + '</b><span class="chip">' + PK[e.kind] + '</span>' + tagOf(e) + '<span class="sp"></span><b style="font-size:18px">' + (sub !== 'tot' && e.p[sub] != null ? esc(X.fmt(e.p[sub])) : e.tot != null ? esc(X.fmt(e.tot)) + (PT === 'khac' && e.max ? '/' + vn0(e.max) : '') : '') + '</b></div><div class="xs mut">' + esc([PT === 'khac' ? e.name : '', e.src].filter(Boolean).join(' · ')) + (multi ? (e.src ? ' · ' : '') + X.parts.filter(([k]) => e.p[k] != null).map(([k, n]) => n.split(' ')[0] + ' ' + vn0(e.p[k])).join(' · ') : '') + '</div>' + (e.note ? '<div class="sm" style="margin-top:4px">' + esc(e.note) + '</div>' : '') + '</button></li>').join('') + '</ul>' : '<p class="mut">' + (L.length ? 'Chưa có lần nào có điểm ' + esc(subName) + '.' : 'Chưa ghi lần nào. Bấm “+ Ghi điểm” sau mỗi lần thi thử hoặc luyện đề — luyện riêng 1 kỹ năng cũng ghi được.') + '</p>') + '</section></div>' +
       (PT === 'thpt' && lv.length ? '<section class="card"><h2>Điểm luyện đề trong LvgnStu (thang 10)</h2><table class="sm"><tbody>' + lv.map(h => '<tr><td>' + fd(h.d) + '</td><td>' + esc(h.title) + (h.code ? ' · ' + esc(h.code) : '') + '</td><td style="text-align:right"><b>' + vn0(h.sc) + '</b></td></tr>').join('') + '</tbody></table></section>' : '');
     $$('[data-pt]', v).forEach(b => b.onclick = () => { PT = b.dataset.pt; draw(); });
+    $$('[data-go]', v).forEach(b => b.onclick = () => { PT = b.dataset.go; draw(); });
+    $$('[data-sub]', v).forEach(b => b.onclick = () => { PSUB[PT] = b.dataset.sub; draw(); });
+    $('#cnew').onclick = () => cusDialog(null, draw); const c2 = $('#cnew2'); if (c2) c2.onclick = () => cusDialog(null, draw);
+    const ce = $('#cedit'); if (ce) ce.onclick = () => cusDialog(X.cus, draw);
     $('#padd').onclick = () => progDialog(PT, null, draw);
     $$('[data-pe]', v).forEach(b => b.onclick = () => { const e = prog().find(x => x.id === b.dataset.pe); if (e) progDialog(PT, e, draw); });
-    const g = $('#pgoal'); if (g) g.onchange = () => { const x = num(g.value); S.st.pgoal = Object.assign({}, S.st.pgoal || {}); if (x == null) delete S.st.pgoal[PT]; else if (isNaN(x)) { toast('Mục tiêu chưa đúng'); return; } else S.st.pgoal[PT] = x; save(); draw(); };
+    const g = $('#pgoal'); if (g) g.onchange = () => { const x = num(g.value), key = sub === 'tot' ? PT : PT + ':' + sub; S.st.pgoal = Object.assign({}, S.st.pgoal || {}); if (x == null) delete S.st.pgoal[key]; else if (isNaN(x)) { toast('Mục tiêu chưa đúng'); return; } else S.st.pgoal[key] = x; save(); draw(); };
     const ci = $('#ci'); if (ci) ci.onclick = () => { S.st.ci = Object.assign({}, S.st.ci || {}, { [today()]: 1 }); save(); toast('Đã điểm danh hôm nay'); draw(); };
     const cu = $('#ciun'); if (cu) cu.onclick = () => { S.st.ci = Object.assign({}, S.st.ci || {}); delete S.st.ci[today()]; save(); draw(); };
     $('#stn').onchange = e => { S.st.set.stn = +e.target.value; save(); draw(); };

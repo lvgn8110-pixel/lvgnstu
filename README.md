@@ -121,6 +121,30 @@ Khi web mới đã chạy ổn trên cả máy tính và điện thoại, bạn 
 
 ---
 
+## Bước 7 — Bật Google Calendar (không bắt buộc)
+
+Làm 1 lần, khoảng 10–15 phút. Dự án Firebase `lvgnstu` cũng là một dự án Google Cloud, nên làm hết trong đó.
+
+1. Vào **console.cloud.google.com**, đăng nhập Gmail của bạn. Ở thanh trên cùng, bấm ô chọn dự án và chọn **lvgnstu**.
+2. **Bật Calendar API:** ô tìm kiếm trên cùng → gõ `Google Calendar API` → bấm vào kết quả → **Enable** (Bật).
+3. **Màn hình xin quyền:** menu ☰ → **APIs & Services** → **OAuth consent screen** (có thể hiện tên là *Google Auth Platform*).
+   - Nếu Google hỏi cấu hình: chọn **External**, điền tên app `LvgnStu`, email của bạn, rồi **Save**.
+   - Mục **Audience**: nếu trạng thái là **Testing**, bấm **Add users** và thêm `ban@gmail.com` (Gmail bạn dùng LvgnStu).
+   - Mục **Data access** → **Add or remove scopes** → dán 3 dòng sau vào ô *Manually add scopes* → **Add to table** → **Update** → **Save**:
+     ```
+     https://www.googleapis.com/auth/calendar.app.created
+     https://www.googleapis.com/auth/calendar.events.readonly
+     https://www.googleapis.com/auth/calendar.calendarlist.readonly
+     ```
+4. **Lấy Client ID:** menu ☰ → **APIs & Services** → **Credentials**. Trong mục *OAuth 2.0 Client IDs* bấm vào **Web client (auto created by Google Service)**.
+   - Ở **Authorized JavaScript origins** bấm **+ Add URI**, dán `https://TEN-GITHUB.github.io` (không có `/lvgnstu`, không có dấu `/` cuối) → **Save**.
+   - Copy dòng **Client ID** (dạng `123456-abc….apps.googleusercontent.com`).
+5. Trên GitHub, mở `config.js` → bấm ✏️ → thay `DIEN_CLIENT_ID.apps.googleusercontent.com` bằng Client ID vừa copy (giữ dấu ngoặc kép) → **Commit changes**.
+6. Đợi 1–2 phút, mở LvgnStu → **Nai's** → **Google Calendar** → **Kết nối Google Calendar** → chọn Gmail → tick **tất cả** các ô quyền → **Continue**.
+   - Nếu Google báo *“Google hasn't verified this app”*: bấm **Advanced** → **Go to lvgnstu (unsafe)**. Đây là app của chính bạn nên an toàn.
+
+LvgnStu tạo một lịch riêng tên **LvgnStu** trên Google Calendar và đưa vào đó lịch Nai's (lặp lại mỗi tuần) và lịch thi học kì. Lịch chính của bạn chỉ được **đọc** để hiện trong Nai's. Mỗi lần kết nối dùng được khoảng 1 giờ; hết giờ thì trong Nai's hiện nút **Kết nối lại**, bấm một cái là xong.
+
 ## Giới hạn miễn phí (dư dùng cho 1 người)
 
 - **Firestore:** 1 GiB dữ liệu, 50.000 lượt đọc và 20.000 lượt ghi mỗi ngày.

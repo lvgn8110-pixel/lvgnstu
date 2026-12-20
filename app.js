@@ -47,7 +47,7 @@ function confirmBox(msg, ok, yes = 'Đồng ý') {
 }
 
 // ---------- dữ liệu cố định
-const SJ = { ielts: ['IELTS', 'var(--c-ielts)'], sat: ['SAT', 'var(--c-sat)'], toan: ['Toán', 'var(--c-toan)'], ly: ['Vật lý', 'var(--c-ly)'], hsa: ['HSA', 'var(--c-hsa)'], anh: ['Tiếng Anh THPT', 'var(--c-anh)'], khac: ['Khác', 'var(--c-khac)'] };
+const SJ = { ielts: ['IELTS', 'var(--c-ielts)'], sat: ['SAT', 'var(--c-sat)'], toan: ['Toán', 'var(--c-toan)'], ly: ['Vật lý', 'var(--c-ly)'], hsa: ['HSA', 'var(--c-hsa)'], anh: ['Tiếng Anh THPT', 'var(--c-anh)'], hk: ['Ôn thi học kì', 'var(--bad)'], khac: ['Khác', 'var(--c-khac)'] };
 const GOAL = { ielts: ['IELTS', 'Mục tiêu 8.5+ / 9.0', 'var(--c-ielts)'], sat: ['SAT', 'Mục tiêu 1500+ / 1600', 'var(--c-sat)'], hsa: ['ĐGNL HSA', 'Mục tiêu 130+ / 150', 'var(--c-hsa)'], thpt: ['THPT · A01', 'Toán – Lý – Anh', 'var(--c-thpt)'], khac: ['Kỳ thi khác', 'Thi học kì, thi thử…', 'var(--c-khac)'] };
 const SRC = [
   ['College Board — SAT Test Dates and Deadlines', 'https://satsuite.collegeboard.org/sat/dates-deadlines'],
@@ -219,6 +219,8 @@ function prune() {
   const lim = addD(today(), -90);
   for (const o of [S.st.ttd, S.st.rm.done]) for (const k of Object.keys(o)) if (k < lim) delete o[k];
   const lim2 = addD(today(), -800); for (const k of Object.keys(S.st.plog)) if (k < lim2) delete S.st.plog[k];
+  // chi tiết việc từng phiên chỉ giữ 120 ngày gần nhất (tổng phút theo môn vẫn giữ) để kho không quá nặng
+  const lim3 = addD(today(), -120); for (const k of Object.keys(S.st.plog)) if (k < lim3 && S.st.plog[k] && S.st.plog[k].s) delete S.st.plog[k].s;
 }
 function listen() {
   try {
@@ -286,14 +288,34 @@ function cdCards() {
 // ---------- lộ trình
 function quota(ph) { const o = {}, ov = (S.st.rm.q || {})[ph.id] || {}; for (const k in ph.q) o[k] = ov[k] || ph.q[k]; for (const k in ov) if (!o[k]) o[k] = ov[k]; return o; }
 function wins(dow) { const w = S.st.rm.win || DWIN; return (w[dow] || []).map(([a, b]) => [t2m(a), t2m(b)]).filter(x => x[0] != null && x[1] != null && x[1] > x[0]); }
-function freeSlots(dow) {
+// ---------- thi học kì: S.st.hk = [{ id, ky, d, m, a, b }] — ngày thi, môn, giờ thi
+const hkL = () => Array.isArray(S.st.hk) ? S.st.hk : (S.st.hk = []);
+const hkSet = () => Object.assign({ days: 14, len: 60 }, S.st.hkset || {});
+const hkOn = d => hkL().filter(e => e.d === d && e.m);
+// giờ bận theo NGÀY cụ thể (giờ thi học kì + lịch Google Calendar), tính bằng phút
+function busyOn(date) {
+  const L = [];
+  for (const e of hkOn(date)) { const a = t2m(e.a), b = t2m(e.b); if (a != null && b != null && b > a) L.push([a, b]); }
+  const G = window.LVGCAL ? window.LVGCAL.busy(date) : []; for (const x of G) if (!x.allDay && x.e > x.s) L.push([x.s, x.e]);
+  return L;
+}
+function freeSlots(dow, date) {
   let fr = wins(dow);
-  for (const r of (S.st.tt[dow] || [])) {
-    if (!r.a || !r.b) continue; const a = t2m(r.a) - BUF, b = t2m(r.b) + BUF; const nx = [];
+  const blocks = (S.st.tt[dow] || []).filter(r => r.a && r.b).map(r => [t2m(r.a), t2m(r.b)]).concat(date ? busyOn(date) : []);
+  for (const [a0, b0] of blocks) {
+    if (a0 == null || b0 == null) continue; const a = a0 - BUF, b = b0 + BUF; const nx = [];
     for (const [x, y] of fr) { if (b <= x || a >= y) nx.push([x, y]); else { if (a > x) nx.push([x, a]); if (b < y) nx.push([b, y]); } }
     fr = nx;
   }
   return fr.filter(([x, y]) => y - x >= 20);
+}
+// việc ôn thi HK theo số ngày còn lại
+function hkTask(e, r, i) {
+  const m = e.m, du = t2m(e.b) - t2m(e.a);
+  if (r <= 1) return 'Ôn nhẹ ' + m + ': đọc lại đề cương, công thức, lỗi sai đã ghi · chuẩn bị đồ dùng thi, ngủ sớm';
+  if (r <= 3) return ['Ôn đề cương ' + m + ': học thuộc phần cần nhớ, tự trả lời câu hỏi không nhìn vở', 'Làm lại các câu đã sai môn ' + m + ' trong các đề vừa luyện', 'Làm nhanh 1 đề ' + m + ' (bấm giờ' + (du > 0 ? ' ' + du + ' phút' : '') + ') → chữa ngay'][i % 3];
+  if (r <= 7) return ['Làm 1 đề kiểm tra học kì ' + m + ' các năm trước (bấm giờ' + (du > 0 ? ' ' + du + ' phút' : '') + ') → chữa kỹ, ghi lỗi sai', 'Ôn dạng bài còn yếu môn ' + m + ' (từ lỗi sai trong đề đã làm) + làm thêm bài tương tự'][i % 2];
+  return ['Lập đề cương ' + m + ': liệt kê các bài/chương thi, hệ thống lý thuyết và công thức', 'Làm bài tập SGK / sách bài tập ' + m + ' các chương thi, đánh dấu dạng còn yếu', 'Ôn lý thuyết 1–2 chương ' + m + ' + làm bài tập vận dụng'][i % 3];
 }
 function tasksFor(ph, s) { return (ph.tk && ph.tk[s]) || TK[s] || TK.khac; }
 function weekPlan(mon) {
@@ -303,10 +325,31 @@ function weekPlan(mon) {
   if (!ph) return res;
   const R0 = PH[0].a, R1 = PH[PH.length - 1].b, act = Object.keys(res.days).filter(d => d >= R0 && d <= R1).length;
   const q = clone(quota(ph)); if (act < 7) for (const k in q) q[k][0] = Math.ceil(q[k][0] * act / 7);
+  // tuần có ôn thi học kì: giảm bớt số buổi các môn khác để ưu tiên ôn thi
+  const HS = hkSet(), HX = hkL().filter(e => e.d && e.m), hkDay = d => HX.filter(e => e.d > d && dd(d, e.d) <= HS.days).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.a || '') < (b.a || '') ? -1 : 1);
+  const nHK = Object.keys(res.days).filter(d => hkDay(d).length || hkOn(d).length).length;
+  if (nHK) { const f = Math.max(0.25, 1 - 0.75 * nHK / 7); for (const k in q) q[k][0] = Math.round(q[k][0] * f); }
   const subs = Object.keys(q).filter(k => q[k][0] > 0);
   const mx = Math.max(0, ...subs.map(k => q[k][0])), list = [];
   for (let i = 0; i < mx; i++) for (const k of subs) if (i < q[k][0]) list.push({ s: k, len: q[k][1], i });
-  const slots = {}; for (const d in res.days) slots[d] = d >= R0 && d <= R1 ? freeSlots(pd(d).getDay()) : [];
+  const slots = {}; for (const d in res.days) slots[d] = d >= R0 && d <= R1 ? freeSlots(pd(d).getDay(), d) : [];
+  // 1) xếp phiên ôn thi học kì trước (ưu tiên)
+  for (const d in res.days) {
+    const U = hkDay(d); if (!U.length) continue;
+    if (!(d >= R0 && d <= R1)) slots[d] = freeSlots(pd(d).getDay(), d);
+    const r0 = dd(d, U[0].d), near = r0 <= 1 ? U.filter(e => e.d === U[0].d) : U;
+    const n = r0 <= 2 ? 3 : r0 <= 6 ? 2 : 1, off = Math.max(0, dd(WK0, d));
+    for (let i = 0; i < n; i++) {
+      const e = near[(i + (r0 <= 2 ? 0 : off)) % near.length], sl = slots[d];
+      let len = HS.len, j = sl.findIndex(([x, y]) => y - x >= len);
+      if (j < 0) { len = 45; j = sl.findIndex(([x, y]) => y - x >= len); } if (j < 0) break;
+      const [x, y] = sl[j]; sl[j] = [x + len + BUF, y]; if (sl[j][1] - sl[j][0] < 20) sl.splice(j, 1);
+      const r = dd(d, e.d);
+      res.days[d].push({ k: 'hk-' + e.id + '-' + i, s: 'hk', title: 'Ôn thi HK · ' + e.m, a: m2t(x), b: m2t(x + len), task: 'Ôn thi học kì ' + e.m + ' (thi ' + fds(e.d) + ', còn ' + r + ' ngày): ' + hkTask(e, r, off + i) });
+    }
+  }
+  // ngày thi: không xếp phiên thường
+  for (const d in res.days) if (hkOn(d).length || !(d >= R0 && d <= R1)) slots[d] = [];
   const tot = sl => sl.reduce((s, [x, y]) => s + y - x, 0);
   const wi = Math.max(0, Math.floor(dd(WK0, mon) / 7));
   for (const it of list) {
@@ -331,13 +374,17 @@ function daySched(t) {
   const dow = pd(t).getDay(), out = [];
   for (const r of (S.st.tt[dow] || [])) out.push({ kind: 'tt', id: r.id, a: r.a || '', b: r.b || '', title: r.c || '(chưa ghi nội dung)', tasks: String(r.t || '').split('\n').map(s => s.trim()).filter(Boolean), bu: r.bu });
   const wp = weekPlan(monday(t));
-  for (const s of (wp.days[t] || [])) out.push({ kind: 'rm', id: s.k, a: s.a, b: s.b, s: s.s, title: SJ[s.s][0], tasks: [s.task] });
+  for (const s of (wp.days[t] || [])) out.push({ kind: 'rm', id: s.k, a: s.a, b: s.b, s: s.s, title: s.title || SJ[s.s][0], tasks: [s.task] });
+  for (const e of hkOn(t)) out.push({ kind: 'ex', id: 'ex-' + e.id, a: e.a || '', b: e.b || '', title: 'Thi học kì · ' + e.m + (e.ky ? ' (' + e.ky + ')' : ''), tasks: [] });
+  if (window.LVGCAL) for (const x of window.LVGCAL.busy(t)) out.push({ kind: 'gc', id: 'gc-' + x.id, a: x.allDay ? '' : m2t(x.s), b: x.allDay ? '' : m2t(Math.min(x.e, 1439)), title: x.t, tasks: [], allDay: x.allDay });
   return out.sort((x, y) => (x.a || '99') < (y.a || '99') ? -1 : 1);
 }
 function schedHTML(items, t) {
   if (!items.length) return '<div class="empty" style="margin-top:12px">Hôm nay chưa có lịch. <a href="#tkb">Điền Nai\'s</a> — lộ trình sẽ tự xếp vào giờ trống.</div>';
   const dn = S.st.ttd[t] || {}, rd = S.st.rm.done[t] || {};
   return '<ul class="sched">' + items.map(it => {
+    if (it.kind === 'ex') return '<li class="rm" style="--k:var(--bad)"><div class="t">' + esc(it.a) + '<small>' + esc(it.b) + '</small></div><div><div class="who" style="color:var(--bad)">Thi học kì</div><div class="ct" style="font-weight:800">' + esc(it.title) + '</div></div></li>';
+    if (it.kind === 'gc') return '<li class="gcl"><div class="t">' + (it.allDay ? 'Cả ngày' : esc(it.a) + '<small>' + esc(it.b) + '</small>') + '</div><div><div class="who mut">Google Calendar</div><div class="ct">' + esc(it.title) + '</div></div></li>';
     if (it.kind === 'rm') {
       const on = !!rd[it.id];
       return '<li class="rm' + (on ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + '"><div class="t">' + it.a + '<small>' + it.b + '</small></div><div><div class="who" style="color:' + SJ[it.s][1] + '">Lộ trình · ' + esc(it.title) + '</div><label class="tk ct"><input type="checkbox" data-rm="' + esc(it.id) + '"' + (on ? ' checked' : '') + '> <span>' + rich(it.tasks[0]) + '</span></label></div></li>';
@@ -478,6 +525,59 @@ const TC = [
 ];
 const tTxt = (d, r, k) => k === 'd' ? WD[d] : k === 'bu' ? (r.a ? BUN[buOf(r.a)] : '') : k === 't' ? String(r.t || '').split('\n').map(s => s.trim()).filter(Boolean).join(' · ') : k === 'col' ? ecolN(r.col) : String(r[k] || '');
 const tCell = (d, r, k) => k === 'col' ? '<span class="cdot" style="--k:' + ecol(r.col) + '"></span>' + esc(ecolN(r.col)) : k === 'c' ? '<b>' + esc(r.c || '') + '</b>' : esc(tTxt(d, r, k));
+// ---------- thi học kì: hộp thoại
+function hkGroups() { const G = {}; for (const e of hkL()) (G[e.ky || 'Thi học kì'] = G[e.ky || 'Thi học kì'] || []).push(e); return Object.entries(G).map(([ky, L]) => ({ ky, L: L.sort((a, b) => (a.d + a.a) < (b.d + b.a) ? -1 : 1) })).sort((a, b) => a.L[0].d < b.L[0].d ? 1 : -1); }
+function hkDialog(e0, after) {
+  const ky0 = e0 ? (e0.ky || 'Thi học kì') : '', isNew = !e0;
+  const rows = isNew ? [{ id: uid(), d: '', m: '', a: '07:30', b: '09:00' }] : hkL().filter(x => (x.ky || 'Thi học kì') === ky0).map(x => Object.assign({}, x)).sort((a, b) => (a.d + a.a) < (b.d + b.a) ? -1 : 1);
+  const SUBJ = ['Toán', 'Ngữ văn', 'Tiếng Anh', 'Vật lí', 'Hóa học', 'Sinh học', 'Lịch sử', 'Địa lí', 'GD Kinh tế và Pháp luật', 'Tin học', 'Công nghệ', 'GD Quốc phòng và An ninh'];
+  modal('<h2>' + (isNew ? 'Lịch thi học kì mới' : 'Sửa lịch thi “' + esc(ky0) + '”') + '</h2><p class="sm mut" style="margin-top:-6px">Nhập ngày thi, môn và giờ thi từng môn. Lộ trình sẽ tự thêm phiên <b>ôn thi học kì</b> trước ngày thi (ưu tiên hơn các môn khác) và không xếp gì vào giờ thi.</p>' +
+    '<label class="fld"><span class="f">Tên kỳ thi</span><input id="hky" maxlength="40" value="' + esc(ky0 || 'Cuối học kì ' + (new Date().getMonth() < 6 ? 2 : 1)) + '" placeholder="Ví dụ: Cuối học kì 1 lớp 11"></label>' +
+    '<datalist id="hksl">' + SUBJ.map(x => '<option value="' + x + '">').join('') + '</datalist>' +
+    '<div class="hkh xs mut"><span>Ngày thi</span><span>Môn</span><span>Từ</span><span>Đến</span><span></span></div><div id="hkr"></div><button class="btn sm gh" id="hkadd" style="margin-top:6px">+ Thêm môn</button>' +
+    '<div class="row" style="margin-top:16px">' + (isNew ? '' : '<button class="btn gh dn" id="hkdel">Xoá cả kỳ thi</button>') + '<span class="sp"></span><button class="btn gh" data-x>Huỷ</button><button class="btn" id="hkok">Lưu</button></div>', m => {
+    m.closest('.modal').classList.add('wide');
+    m.querySelector('[data-x]').onclick = closeModal;
+    const draw = () => {
+      $('#hkr', m).innerHTML = rows.map((r, i) => '<div class="hkrow" data-i="' + i + '"><input type="date" data-f="d" value="' + esc(r.d) + '" aria-label="Ngày thi"><input data-f="m" list="hksl" value="' + esc(r.m) + '" placeholder="Môn thi" aria-label="Môn thi"><input type="time" data-f="a" value="' + esc(r.a) + '" aria-label="Giờ bắt đầu"><input type="time" data-f="b" value="' + esc(r.b) + '" aria-label="Giờ kết thúc"><button class="btn sm gh dn" data-rm="' + i + '" aria-label="Xoá môn">⨯</button></div>').join('');
+      $$('.hkrow', m).forEach(el => $$('input', el).forEach(inp => inp.oninput = () => { rows[+el.dataset.i][inp.dataset.f] = inp.value; }));
+      $$('[data-rm]', m).forEach(b => b.onclick = () => { rows.splice(+b.dataset.rm, 1); draw(); });
+    };
+    draw();
+    $('#hkadd', m).onclick = () => { const L = rows[rows.length - 1] || {}; rows.push({ id: uid(), d: L.d || '', m: '', a: L.b && t2m(L.b) != null && t2m(L.b) < 1200 ? m2t(t2m(L.b) + 30) : '07:30', b: L.b && t2m(L.b) != null && t2m(L.b) < 1200 ? m2t(t2m(L.b) + 120) : '09:00' }); draw(); const I = $$('.hkrow input[data-f="m"]', m); I[I.length - 1].focus(); };
+    $('#hkok', m).onclick = () => {
+      const ky = $('#hky', m).value.trim() || 'Thi học kì';
+      if (hkGroups().some(g => g.ky === ky && g.ky !== ky0)) { toast('Đã có kỳ thi tên này'); return; }
+      const L = rows.filter(r => r.d || r.m.trim());
+      for (const r of L) { r.m = r.m.trim(); if (!r.d || !r.m) { toast('Mỗi dòng cần ngày thi và môn thi'); return; } if (t2m(r.a) == null || t2m(r.b) == null || t2m(r.b) <= t2m(r.a)) { toast('Giờ thi môn ' + r.m + ' chưa đúng'); return; } }
+      if (!L.length) { toast('Thêm ít nhất 1 môn thi'); return; }
+      S.st.hk = hkL().filter(x => (x.ky || 'Thi học kì') !== ky0).concat(L.map(r => ({ id: r.id || uid(), ky, d: r.d, m: r.m, a: r.a, b: r.b })));
+      save(); closeModal(); toast('Đã lưu lịch thi · lộ trình đã thêm phiên ôn thi'); if (after) after();
+    };
+    const del = $('#hkdel', m); if (del) del.onclick = () => confirmBox('Xoá lịch thi “' + ky0 + '”? Các phiên ôn thi của kỳ này cũng biến khỏi lộ trình.', () => { S.st.hk = hkL().filter(x => (x.ky || 'Thi học kì') !== ky0); save(); if (after) after(); }, 'Xoá');
+  });
+}
+function hkManager(after) {
+  const t = today(), G = hkGroups(), H = hkSet();
+  modal('<div class="row"><h2 style="margin:0;flex:1">Thi học kì</h2><button class="btn sm" id="hknew">+ Lịch thi mới</button></div>' +
+    (G.length ? G.map(g => '<div class="hkg"><div class="row"><b>' + esc(g.ky) + '</b><span class="xs mut">' + fds(g.L[0].d) + (g.L.length > 1 && g.L[g.L.length - 1].d !== g.L[0].d ? ' – ' + fds(g.L[g.L.length - 1].d) : '') + '</span><span class="sp"></span><button class="btn sm gh" data-hke="' + esc(g.L[0].id) + '">Sửa</button></div><ul class="hkl">' + g.L.map(e => '<li' + (e.d < t ? ' class="past"' : '') + '><span>' + WS[pd(e.d).getDay()] + ' ' + fds(e.d) + '</span><b>' + esc(e.m) + '</b><span class="xs mut">' + esc(e.a) + '–' + esc(e.b) + '</span><span class="xs ' + (e.d < t ? 'mut' : '') + '">' + cdText(e.d) + '</span></li>').join('') + '</ul></div>').join('') : '<div class="empty" style="margin-top:12px">Chưa có lịch thi học kì nào.</div>') +
+    '<h3 style="margin-top:16px">Cách ôn trong lộ trình</h3><div class="grid g2"><label class="fld"><span class="f">Bắt đầu ôn trước ngày thi</span><select id="hkd">' + [7, 10, 14, 21, 28].map(n => '<option value="' + n + '"' + (H.days === n ? ' selected' : '') + '>' + n + ' ngày</option>').join('') + '</select></label><label class="fld"><span class="f">Mỗi phiên ôn</span><select id="hkn">' + [30, 45, 60, 75, 90].map(n => '<option value="' + n + '"' + (H.len === n ? ' selected' : '') + '>' + n + ' phút</option>').join('') + '</select></label></div>' +
+    '<p class="xs mut" style="margin:8px 0 0">Còn hơn 1 tuần: 1 phiên/ngày (đề cương, bài tập) · còn 3–6 ngày: 2 phiên/ngày (làm đề, chữa lỗi) · còn 1–2 ngày: 3 phiên/ngày cho môn thi gần nhất. Trong thời gian ôn, số buổi IELTS/SAT/… tự giảm; ngày thi không xếp phiên thường.</p>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-x>Xong</button></div>', m => {
+    const done = () => { closeModal(); if (after) after(); };
+    m.querySelector('[data-x]').onclick = done;
+    $('#hknew', m).onclick = () => hkDialog(null, after);
+    $$('[data-hke]', m).forEach(b => b.onclick = () => hkDialog(hkL().find(x => x.id === b.dataset.hke), after));
+    const st = () => { S.st.hkset = { days: +$('#hkd', m).value, len: +$('#hkn', m).value }; save(); };
+    $('#hkd', m).onchange = st; $('#hkn', m).onchange = st;
+  });
+}
+function hkStrip() {
+  const t = today(), L = hkL().filter(e => e.d >= t).sort((a, b) => (a.d + a.a) < (b.d + b.a) ? -1 : 1);
+  if (!L.length) return '';
+  const n = dd(t, L[0].d), H = hkSet();
+  return '<div class="hkstrip"><b>Thi học kì</b>' + L.slice(0, 6).map(e => '<button class="hkc" data-hke="' + esc(e.id) + '"><span>' + esc(e.m) + '</span> ' + fds(e.d) + ' · ' + esc(e.a) + '</button>').join('') + (L.length > 6 ? '<span class="xs mut">+' + (L.length - 6) + '</span>' : '') + '<span class="sp"></span><span class="xs">' + (n <= H.days ? '<b style="color:var(--bad)">Đang ôn thi</b> · còn ' + n + ' ngày' : 'Còn ' + n + ' ngày · bắt đầu ôn từ ' + fds(addD(L[0].d, -H.days))) + '</span></div>';
+}
 reg('tkb', v => {
   if (!TT.week) TT.week = monday(today());
   if (TT.day == null) TT.day = new Date().getDay();
@@ -493,11 +593,15 @@ reg('tkb', v => {
     const ov = DOW.flatMap(d => overlaps(S.st.tt[d] || []).map(x => WS[d] + ': ' + x)), n = DOW.reduce((s, d) => s + (S.st.tt[d] || []).length, 0);
     const sn = rmSnap(), mv = TT.snap ? rmDiff(TT.snap, sn) : 0; TT.snap = sn;
     const rmMsg = mv ? '<p class="note ok" role="status">Lộ trình tuần này đã tự xếp lại ' + mv + ' phiên để không trùng lịch của bạn' + (sn.un ? ' · còn ' + sn.un + ' phiên chưa đủ giờ trống' : '') + '. <a href="#lotrinh">Xem lộ trình</a></p>' : sn.un ? '<p class="note">Lộ trình tuần này còn ' + sn.un + ' phiên chưa có giờ trống — thêm khung giờ học trong <a href="#lotrinh">Lộ trình</a>.</p>' : '';
-    v.innerHTML = '<div class="top"><div><h1>Nai\'s</h1><p class="sub">Lịch riêng của bạn — ' + n + ' mục mỗi tuần. Chỉ có lịch bạn tự thêm; lộ trình học tự xếp vào giờ trống còn lại và tự xếp lại khi lịch ở đây đổi.</p></div><div class="row"><div class="seg" role="group" aria-label="Kiểu xem"><button data-view="cal" class="' + (view() === 'cal' ? 'on' : '') + '" aria-pressed="' + (view() === 'cal') + '">Lịch tuần</button><button data-view="sheet" class="' + (view() === 'sheet' ? 'on' : '') + '" aria-pressed="' + (view() === 'sheet') + '">Dạng bảng</button></div><button class="btn gh sm" id="cpd">Sao chép ngày…</button><button class="btn sm" id="addev">+ Thêm lịch</button></div></div>' +
-      rmMsg + (ov.length ? '<p class="note">Có khung giờ bị chồng nhau — ' + ov.map(esc).join('; ') + '</p>' : '') +
+    v.innerHTML = '<div class="top"><div><h1>Nai\'s</h1><p class="sub">Lịch riêng của bạn — ' + n + ' mục mỗi tuần. Chỉ có lịch bạn tự thêm; lộ trình học tự xếp vào giờ trống còn lại và tự xếp lại khi lịch ở đây đổi.</p></div><div class="row"><div class="seg" role="group" aria-label="Kiểu xem"><button data-view="cal" class="' + (view() === 'cal' ? 'on' : '') + '" aria-pressed="' + (view() === 'cal') + '">Lịch tuần</button><button data-view="sheet" class="' + (view() === 'sheet' ? 'on' : '') + '" aria-pressed="' + (view() === 'sheet') + '">Dạng bảng</button></div><button class="btn gh sm" id="cpd">Sao chép ngày…</button><button class="btn gh sm" id="hkbtn">📝 Thi học kì</button><button class="btn gh sm" id="gcbtn">' + (window.LVGCAL ? window.LVGCAL.badge() : '') + 'Google Calendar</button><button class="btn sm" id="addev">+ Thêm lịch</button></div></div>' +
+      hkStrip() + (window.LVGCAL ? window.LVGCAL.note() : '') + rmMsg + (ov.length ? '<p class="note">Có khung giờ bị chồng nhau — ' + ov.map(esc).join('; ') + '</p>' : '') +
       (view() === 'cal' ? calHTML(isN) : sheetHTML());
     $$('[data-view]', v).forEach(b => b.onclick = () => { S.st.set.ttv = b.dataset.view; save(); draw(true); });
     $('#cpd').onclick = () => cpDialog(() => draw());
+    $('#hkbtn').onclick = () => hkManager(() => draw());
+    $$('.hkstrip [data-hke]', v).forEach(b => b.onclick = () => hkDialog(hkL().find(x => x.id === b.dataset.hke), () => draw()));
+    $('#gcbtn').onclick = () => { if (window.LVGCAL) window.LVGCAL.dialog(() => draw()); else toast('Chưa tải được phần Google Calendar'); };
+    $$('[data-gcgo]', v).forEach(b => b.onclick = () => window.LVGCAL && window.LVGCAL.connect(true));
     $('#addev').onclick = () => { const d = isN || view() === 'cal' ? (isN ? TT.day : new Date().getDay()) : (TT.sf === 'all' ? new Date().getDay() : +TT.sf); const last = (S.st.tt[d] || []).map(r => t2m(r.b)).filter(x => x != null).sort((a, b) => b - a)[0]; const s = last != null && last < 1380 ? last : 420; evDialog({ d, a: m2t(s), b: m2t(Math.min(s + 60, 1439)), c: '', t: '', col: '' }, () => draw()); };
     if (view() === 'cal') bindCal(); else { const W = $('.shw', v); W.scrollLeft = sx; W.scrollTop = sy; markS(); if (focus) W.focus({ preventScroll: true }); bindSheet(); }
   };
@@ -510,6 +614,7 @@ reg('tkb', v => {
     const per = cols.map(d => {
       const its = (S.st.tt[d] || []).filter(r => t2m(r.a) != null && t2m(r.b) != null && t2m(r.b) > t2m(r.a)).map(r => ({ r, s: t2m(r.a), e: t2m(r.b) }));
       its.forEach(i => { mn = Math.min(mn, i.s); mx = Math.max(mx, i.e); });
+      busyOn(dateOf(d)).forEach(([a, b]) => { mn = Math.min(mn, a); mx = Math.max(mx, Math.min(b, 1440)); });
       return lanes(its);
     });
     const h0 = Math.floor(mn / 60), h1 = Math.min(24, Math.ceil(mx / 60)), H = (h1 - h0) * HH, y = m => (m - h0 * 60) / 60 * HH;
@@ -524,13 +629,21 @@ reg('tkb', v => {
       const r = it.r, tk = String(r.t || '').split('\n').map(s => s.trim()).filter(Boolean);
       return '<div class="ev' + (sm ? ' sm' : '') + '" data-id="' + esc(r.id) + '" style="' + pos + ';--k:' + ecol(r.col) + '" tabindex="0" role="button" aria-label="' + esc((r.c || 'Chưa ghi nội dung') + ', ' + r.a + ' đến ' + r.b) + '"><div class="et">' + esc(r.c || '(chưa ghi nội dung)') + '</div><div class="eh">' + esc(r.a) + '–' + esc(r.b) + '</div>' + (big && tk.length ? '<div class="edsc">' + esc(tk.join(' · ')) + '</div>' : '') + '<div class="rs" aria-hidden="true"></div></div>';
     };
+    // lịch thi học kì + lịch Google Calendar (chỉ xem, không kéo được)
+    const xtra = date => {
+      let h = '';
+      for (const x of (window.LVGCAL ? window.LVGCAL.busy(date) : [])) { if (x.allDay) continue; const a = Math.max(x.s, h0 * 60), b = Math.min(x.e, h1 * 60); if (b <= a) continue; const top = y(a); h += '<div class="xev gc" style="top:' + top + 'px;height:' + Math.max(y(b) - top - 1, 14) + 'px" title="Google Calendar · ' + esc(x.t + ' (' + m2t(x.s) + '–' + m2t(Math.min(x.e, 1439)) + ')') + '"><div class="et">' + esc(x.t) + '</div><div class="eh">' + m2t(x.s) + '–' + m2t(Math.min(x.e, 1439)) + '</div></div>'; }
+      for (const e of hkOn(date)) { const a = t2m(e.a), b = t2m(e.b); if (a == null || b == null || b <= a) continue; const top = y(a); h += '<div class="xev hkx" data-hk="' + esc(e.id) + '" style="top:' + top + 'px;height:' + Math.max(y(b) - top - 1, 15) + 'px" tabindex="0" role="button" title="Bấm để sửa lịch thi"><div class="et">Thi HK · ' + esc(e.m) + '</div><div class="eh">' + esc(e.a) + '–' + esc(e.b) + '</div></div>'; }
+      return h;
+    };
+    const allDay = date => (window.LVGCAL ? window.LVGCAL.busy(date).filter(x => x.allDay) : []).map(x => '<span class="gad" title="Google Calendar · cả ngày">' + esc(x.t) + '</span>').join('');
     let gut = ''; for (let h = h0 + 1; h < h1; h++) gut += '<span style="top:' + y(h * 60) + 'px">' + pad(h) + ':00</span>';
     bands.forEach(b => { gut += '<em style="top:' + (y(b.a) + 4) + 'px">' + BUN[b.k] + '</em>'; });
     return '<div class="row" style="margin-bottom:10px"><button class="btn sm gh" id="wprev" aria-label="Tuần trước">←</button><b>Tuần ' + fds(TT.week) + ' – ' + fds(addD(TT.week, 6)) + '</b><button class="btn sm gh" id="wnext" aria-label="Tuần sau">→</button>' + (TT.week !== monday(t) ? '<button class="btn sm gh" id="wnow">Tuần này</button>' : '') + '<span class="sp"></span><a class="btn sm gh" href="#lotrinh">Xem lộ trình tuần</a></div>' +
       (isN ? '<div class="tabs" role="tablist">' + DOW.map(d => '<button class="tab' + (d === TT.day ? ' on' : '') + '" data-day="' + d + '" role="tab" aria-selected="' + (d === TT.day) + '">' + WS[d] + ' ' + fds(dateOf(d)) + '</button>').join('') + '</div>' : '') +
-      '<div class="calw"><div class="calh" style="' + gc + '"><div></div>' + cols.map(d => '<div class="dh' + (dateOf(d) === t ? ' now' : '') + '"><small>' + WS[d] + '</small><b>' + pd(dateOf(d)).getDate() + '</b></div>').join('') + '</div>' +
+      '<div class="calw"><div class="calh" style="' + gc + '"><div></div>' + cols.map(d => '<div class="dh' + (dateOf(d) === t ? ' now' : '') + '"><small>' + WS[d] + '</small><b>' + pd(dateOf(d)).getDate() + '</b>' + allDay(dateOf(d)) + '</div>').join('') + '</div>' +
       '<div class="calb" style="' + gc + ';--hh:' + HH + 'px"><div class="gut" style="height:' + H + 'px">' + gut + '</div>' +
-      cols.map((d, i) => '<div class="ccol' + (dateOf(d) === t ? ' today' : '') + '" data-dow="' + d + '" style="height:' + H + 'px">' + bands.filter(b => b.k === 'trua' || b.k === 'toi').map(b => '<div class="band" style="top:' + y(b.a) + 'px;height:' + (y(b.b) - y(b.a)) + 'px"></div>').join('') + per[i].map(it => evH(it, d)).join('') + (dateOf(d) === t && nm >= h0 * 60 && nm <= h1 * 60 ? '<div class="nowl" style="top:' + y(nm) + 'px"></div>' : '') + '</div>').join('') + '</div></div>' +
+      cols.map((d, i) => '<div class="ccol' + (dateOf(d) === t ? ' today' : '') + '" data-dow="' + d + '" style="height:' + H + 'px">' + bands.filter(b => b.k === 'trua' || b.k === 'toi').map(b => '<div class="band" style="top:' + y(b.a) + 'px;height:' + (y(b.b) - y(b.a)) + 'px"></div>').join('') + per[i].map(it => evH(it, d)).join('') + xtra(dateOf(d)) + (dateOf(d) === t && nm >= h0 * 60 && nm <= h1 * 60 ? '<div class="nowl" style="top:' + y(nm) + 'px"></div>' : '') + '</div>').join('') + '</div></div>' +
       '<p class="xs mut" style="margin-top:10px">' + (isN ? 'Chạm vào ô trống để thêm lịch, chạm vào lịch để sửa. ' : 'Bấm hoặc kéo trên ô trống để thêm lịch · kéo lịch để đổi giờ/đổi ngày · kéo mép dưới để đổi giờ kết thúc · bấm vào lịch để sửa. ') + 'Lịch lặp lại mỗi tuần. Đây chỉ là lịch riêng của bạn — phiên lộ trình nằm ở trang Lộ trình và tự xếp lại mỗi khi lịch ở đây thay đổi.</p>';
   };
   const bindCal = () => {
@@ -550,6 +663,7 @@ reg('tkb', v => {
     const open = el => { const f = ttFind(el.dataset.id); if (f) evDialog(Object.assign({}, f.r, { d: f.d }), () => draw()); };
     let D = null;
     box.addEventListener('pointerdown', e => {
+      const xe = e.target.closest('.xev'); if (xe) { if (xe.dataset.hk) { e.preventDefault(); hkDialog(hkL().find(x => x.id === xe.dataset.hk), () => draw()); } return; }
       if (e.button !== 0 || D) return;
       const ev = e.target.closest('.ev'), col = e.target.closest('.ccol'); if (!col) return;
       D = { x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch', ev, col, moved: false, pid: e.pointerId };
@@ -711,12 +825,12 @@ reg('lotrinh', v => {
       (ph ? '<div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">Giai đoạn ' + ph.id + ': ' + esc(ph.n) + '</h2><span class="sp"></span><span class="pill">' + fd(ph.a) + ' → ' + fd(ph.b) + '</span></div><p style="margin:10px 0 14px">' + esc(ph.goal) + '</p>' + (ph.ms ? '<h3 style="margin:0 0 6px">Mốc cần xong trong giai đoạn</h3><div class="msl">' + ph.ms.map((m, i) => { const on = !!((S.st.rm.ms || {})[ph.id] || {})[i]; return '<label class="tk' + (on ? ' done' : '') + '"><input type="checkbox" data-ms="' + i + '"' + (on ? ' checked' : '') + '> <span>' + rich(m) + '</span></label>'; }).join('') + '</div>' : '') +
         '<details><summary class="btn sm gh">Chỉnh số buổi/tuần</summary><div class="grid g3" style="margin-top:12px">' + Object.keys(q).map(k => '<div class="card" style="padding:12px;box-shadow:none">' + chipSJ(k) + '<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="number" min="0" max="14" value="' + q[k][0] + '" data-qn="' + k + '" aria-label="Số buổi"><span class="sm">buổi ×</span><input type="number" min="20" max="180" step="5" value="' + q[k][1] + '" data-ql="' + k + '" aria-label="Số phút"><span class="sm">phút</span></div></div>').join('') + '</div><button class="btn sm gh" id="qreset" style="margin-top:10px">Về mặc định</button></details></div>' : '<div class="card" style="margin-top:16px"><h2>Ngoài khung lộ trình</h2><p class="mut">Tuần này nằm ngoài các giai đoạn (' + fd(PH[0].a) + ' – ' + fd(PH[PH.length - 1].b) + ').</p></div>') +
       '<div class="row" style="margin:20px 0 12px"><button class="btn sm gh" id="wprev" aria-label="Tuần trước">←</button><h2 style="margin:0">Tuần ' + fds(rmWeek) + ' – ' + fds(addD(rmWeek, 6)) + '</h2><button class="btn sm gh" id="wnext" aria-label="Tuần sau">→</button><button class="btn sm gh" id="wnow">Tuần này</button><span class="sp"></span><span class="pill">Hoàn thành ' + done + '/' + total + ' phiên</span></div>' +
-      (wp.un.length ? '<p class="note">Không đủ giờ trống cho ' + wp.un.length + ' phiên (' + wp.un.map(u => SJ[u.s][0]).join(', ') + '). Thêm khung giờ học bên dưới hoặc giảm số buổi.</p>' : '') +
+      (wp.un.length ? '<p class="note">Không đủ giờ trống cho ' + wp.un.length + ' phiên (' + [...new Set(wp.un.map(u => SJ[u.s][0]))].join(', ') + '). Thêm khung giờ học bên dưới hoặc giảm số buổi.</p>' : '') +
       '<div class="wk">' + Object.keys(wp.days).map(d => {
-        const dow = pd(d).getDay(), mine = (S.st.tt[dow] || []).filter(r => r.a).map(r => ({ me: 1, a: r.a, b: r.b, c: r.c }));
+        const dow = pd(d).getDay(), mine = (S.st.tt[dow] || []).filter(r => r.a).map(r => ({ me: 1, a: r.a, b: r.b, c: r.c })).concat(hkOn(d).map(e => ({ me: 1, ex: 1, a: e.a || '', b: e.b || '', c: 'Thi HK · ' + e.m }))).concat(window.LVGCAL ? window.LVGCAL.busy(d).filter(x => !x.allDay).map(x => ({ me: 1, gc: 1, a: m2t(x.s), b: m2t(Math.min(x.e, 1439)), c: x.t })) : []);
         const items = mine.concat(wp.days[d]).sort((x, y) => x.a < y.a ? -1 : 1);
-        return '<div class="day' + (d === t ? ' now' : '') + '"><h4>' + WS[dow] + ' ' + fds(d) + '</h4>' + (items.length ? items.map(it => it.me ? '<div class="it me"><b>' + esc(it.a) + '–' + esc(it.b) + '</b>' + esc(it.c || 'Lịch riêng') + '</div>' :
-          '<label class="it' + ((rd[d] || {})[it.k] ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + ';display:block;cursor:pointer"><b>' + it.a + '–' + it.b + ' · ' + SJ[it.s][0] + '</b><input type="checkbox" data-d="' + d + '" data-k="' + it.k + '"' + ((rd[d] || {})[it.k] ? ' checked' : '') + ' style="width:16px;height:16px;vertical-align:-3px;margin-right:4px">' + rich(it.task) + '</label>').join('') : '<span class="xs mut">Trống</span>') + '</div>';
+        return '<div class="day' + (d === t ? ' now' : '') + '"><h4>' + WS[dow] + ' ' + fds(d) + '</h4>' + (items.length ? items.map(it => it.me ? '<div class="it me"' + (it.ex ? ' style="border-left-color:var(--bad);opacity:1"' : it.gc ? ' title="Google Calendar"' : '') + '><b>' + esc(it.a) + '–' + esc(it.b) + '</b>' + esc(it.c || 'Lịch riêng') + '</div>' :
+          '<label class="it' + ((rd[d] || {})[it.k] ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + ';display:block;cursor:pointer"><b>' + it.a + '–' + it.b + ' · ' + esc(it.title || SJ[it.s][0]) + '</b><input type="checkbox" data-d="' + d + '" data-k="' + it.k + '"' + ((rd[d] || {})[it.k] ? ' checked' : '') + ' style="width:16px;height:16px;vertical-align:-3px;margin-right:4px">' + rich(it.task) + '</label>').join('') : '<span class="xs mut">Trống</span>') + '</div>';
       }).join('') + '</div>' +
       '<section class="card" style="margin-top:16px"><h2>Đề & nguồn luyện thi</h2><p class="sm mut" style="margin-top:-4px">Link trong các phiên lộ trình ở trên mở thẳng tới đề hoặc trang luyện. Nhãn <span class="offb">chính thức</span> là trang của chính tổ chức ra đề; còn lại là trang tổng hợp hoặc trung tâm luyện thi — nên đối chiếu đề gốc.</p><div class="grid g2 res">' + RES.map(([h, c, L]) => '<div><h3 style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:' + c + '"></span>' + esc(h) + '</h3><ul>' + L.map(([a, b, o]) => '<li>' + rich(a) + (o ? ' <span class="offb">chính thức</span>' : '') + '<span class="xs mut"> — ' + rich(b) + '</span></li>').join('') + '</ul></div>').join('') + '</div></section>' +
       '<div class="card" style="margin-top:16px"><h2>Khung giờ có thể học</h2><p class="sm mut" style="margin-top:-4px">Ghi các khoảng, cách nhau bằng dấu phẩy, ví dụ <b>05:30-06:30, 19:30-22:30</b>. Lộ trình chỉ xếp trong các khoảng này, trừ đi giờ trong thời khóa biểu (chừa 10 phút đệm).</p><div class="grid g2">' +
@@ -773,7 +887,7 @@ function pPause() { if (!P.run) return; P.rem = prem(); P.run = false; paint(); 
 function pSet(m) { P.mode = m; P.run = false; P.rem = pdur(m); paint(); }
 function pNext(nat) {
   if (P.mode === 'focus') {
-    if (nat) { const t = today(), l = S.st.plog[t] || (S.st.plog[t] = { n: 0, m: {} }); l.n++; l.m[P.subj] = (l.m[P.subj] || 0) + S.st.pomo.focus; save(); }
+    if (nat) { const t = today(), l = S.st.plog[t] || (S.st.plog[t] = { n: 0, m: {} }); l.n++; l.m[P.subj] = (l.m[P.subj] || 0) + S.st.pomo.focus; (l.s = l.s || []).push({ s: P.subj, t: String(P.task || '').trim().slice(0, 160), min: S.st.pomo.focus, at: new Date().toTimeString().slice(0, 5) }); save(); }
     P.n++; pSet(P.n % S.st.pomo.every === 0 ? 'long' : 'short');
     if (pendPop) { pendPop = false; setTimeout(() => popWord(false), 1200); }
   } else pSet('focus');
@@ -791,10 +905,37 @@ function paint() {
   const b = $('#pgo'); if (b) b.textContent = P.run ? 'Tạm dừng' : (r < tot ? 'Tiếp tục' : 'Bắt đầu');
 }
 setInterval(() => { if (P.run && Date.now() >= P.end) pNext(true); paint(); }, 500);
+// gom phút + việc cụ thể theo môn trong một khoảng ngày
+function pDetail(days) {
+  const out = {};
+  for (const d of days) {
+    const l = S.st.plog[d]; if (!l) continue;
+    const logged = {};
+    for (const x of l.s || []) {
+      const o = out[x.s] || (out[x.s] = { min: 0, tasks: new Map() }); const key = x.t || '';
+      const tk = o.tasks.get(key) || { min: 0, n: 0, days: new Set(), at: [] }; tk.min += x.min || 0; tk.n++; tk.days.add(d); tk.at.push([d, x.at]); o.tasks.set(key, tk);
+      logged[x.s] = (logged[x.s] || 0) + (x.min || 0);
+    }
+    for (const k in l.m) {
+      const o = out[k] || (out[k] = { min: 0, tasks: new Map() }); o.min += l.m[k];
+      const rest = l.m[k] - (logged[k] || 0);
+      if (rest > 0) { const tk = o.tasks.get('\u0000') || { min: 0, n: 0, days: new Set(), at: [] }; tk.min += rest; tk.days.add(d); o.tasks.set('\u0000', tk); }
+    }
+  }
+  return out;
+}
+const PV = { r: 'week' };
 reg('pomodoro', v => {
   const t = today(), pl = S.st.plog[t] || { n: 0, m: {} };
-  const week = {}; for (let i = 0; i < 7; i++) { const l = S.st.plog[addD(monday(t), i)]; if (l) for (const k in l.m) week[k] = (week[k] || 0) + l.m[k]; }
+  const rng = PV.r === 'today' ? [t] : PV.r === 'week' ? Array.from({ length: 7 }, (_, i) => addD(monday(t), i)).filter(d => d <= t) : Array.from({ length: 30 }, (_, i) => addD(t, -i));
+  const det = pDetail(rng), week = {}; for (const k in det) week[k] = det[k].min;
   const mx = Math.max(1, ...Object.values(week));
+  const fmtM = m => m >= 60 ? Math.floor(m / 60) + ' giờ' + (m % 60 ? ' ' + (m % 60) + ' phút' : '') : m + ' phút';
+  const detHTML = Object.keys(week).length ? Object.keys(week).sort((a, b) => week[b] - week[a]).map(k => {
+    const o = det[k], L = [...o.tasks.entries()].sort((a, b) => a[0] === '\u0000' ? 1 : b[0] === '\u0000' ? -1 : b[1].min - a[1].min);
+    return '<details class="pdt"><summary><div class="br"><span>' + esc(sjOf(k)[0]) + '</span><span class="tr"><i style="width:' + (week[k] / mx * 100).toFixed(1) + '%;background:' + sjOf(k)[1] + '"></i></span><span style="text-align:right">' + fmtM(week[k]) + '</span></div></summary><ul class="ptl">' +
+      L.map(([name, x]) => '<li><span class="ptn' + (name === '\u0000' || !name ? ' mut' : '') + '">' + (name === '\u0000' ? 'Chưa ghi việc cụ thể (phiên cũ)' : name ? esc(name) : 'Không ghi việc cụ thể') + '</span><span class="xs mut">' + (x.n ? x.n + ' phiên · ' : '') + (PV.r === 'today' ? (x.at || []).map(a => a[1]).filter(Boolean).join(', ') : [...x.days].sort().map(fds).join(', ')) + '</span><b>' + fmtM(x.min) + '</b></li>').join('') + '</ul></details>';
+  }).join('') : '<p class="mut sm">Chưa có phiên nào ' + (PV.r === 'today' ? 'hôm nay' : PV.r === 'week' ? 'tuần này' : 'trong 30 ngày qua') + '.</p>';
   const todays = daySched(t).filter(x => x.kind === 'rm');
   const ps = S.st.pomo;
   v.innerHTML = '<div class="top"><div><h1>Pomodoro</h1><p class="sub">' + ps.focus + ' phút tập trung · ' + ps.short + ' phút nghỉ · nghỉ dài ' + ps.long + ' phút sau mỗi ' + ps.every + ' phiên.</p></div></div>' +
@@ -803,11 +944,11 @@ reg('pomodoro', v => {
     '<div class="row" style="justify-content:center"><button class="btn" id="pgo" style="min-width:140px">Bắt đầu</button><button class="btn gh" id="preset">Đặt lại</button><button class="btn gh" id="pskip">Bỏ qua</button></div>' +
     '<div class="grid g2" style="margin-top:16px;text-align:left"><div class="fld"><label class="f" for="psubj">Đang học</label><div class="row" style="flex-wrap:nowrap;gap:6px"><select id="psubj">' + PKEYS().map(k => '<option value="' + esc(k) + '"' + (P.subj === k ? ' selected' : '') + '>' + esc(sjOf(k)[0]) + '</option>').join('') + '</select><button class="btn gh sm" id="padd" type="button" title="Thêm mục mới" aria-label="Thêm mục mới">＋</button>' + (psubs().some(x => x.id === P.subj) ? '<button class="btn gh sm" id="pedit" type="button" title="Sửa mục này" aria-label="Sửa mục này">✎</button>' : '') + '</div><div class="tyed" id="ptyed" hidden></div></div><label class="fld"><span class="f">Việc cụ thể</span><input id="ptask" value="' + esc(P.task) + '" placeholder="Ví dụ: Cam 18 Test 1 Listening"></label></div>' +
     (todays.length ? '<p class="sm" style="text-align:left;margin:12px 0 4px"><b>Phiên lộ trình hôm nay:</b></p><div class="row">' + todays.map((x, i) => '<button class="btn sm gh" data-pick="' + i + '">' + esc(x.a) + ' ' + esc(x.title) + '</button>').join('') + '</div>' : '') + (P.rt && P.task === plain(P.rt) && hasLk(P.rt) ? '<p class="sm plk" style="text-align:left;margin:10px 0 0"><b>Mở đề / tài liệu:</b> ' + rich(P.rt) + '</p>' : '') + '</section>' +
-    '<div><section class="card"><h2>Hôm nay</h2><p style="margin:0"><b style="font-size:30px">' + pl.n + '</b> phiên · <b>' + Object.values(pl.m).reduce((a, b) => a + b, 0) + '</b> phút</p><h3 style="margin-top:16px">Tuần này theo môn</h3><div class="bars">' +
-    (Object.keys(week).length ? Object.keys(week).map(k => '<div class="br"><span>' + esc(sjOf(k)[0]) + '</span><span class="tr"><i style="width:' + (week[k] / mx * 100).toFixed(1) + '%;background:' + sjOf(k)[1] + '"></i></span><span style="text-align:right">' + week[k] + ' phút</span></div>').join('') : '<p class="mut sm">Chưa có phiên nào tuần này.</p>') + '</div></section>' +
+    '<div><section class="card"><h2>Hôm nay</h2><p style="margin:0"><b style="font-size:30px">' + pl.n + '</b> phiên · <b>' + Object.values(pl.m).reduce((a, b) => a + b, 0) + '</b> phút</p><div class="row" style="margin-top:16px"><h3 style="margin:0">Theo môn & việc cụ thể</h3><span class="sp"></span><div class="seg" role="group" aria-label="Khoảng thời gian">' + [['today', 'Hôm nay'], ['week', 'Tuần này'], ['30', '30 ngày']].map(x => '<button data-pr="' + x[0] + '" class="' + (PV.r === x[0] ? 'on' : '') + '" aria-pressed="' + (PV.r === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div><p class="xs mut" style="margin:6px 0 4px">Bấm vào từng môn để xem trong khoảng thời gian đó bạn đã làm những việc gì. Việc được lấy từ ô “Việc cụ thể” lúc phiên kết thúc.</p><div class="bars">' + detHTML + '</div></section>' +
     '<section class="card"><h2>Cài đặt</h2><div class="grid g2"><label class="fld"><span class="f">Tập trung (phút)</span><input type="number" min="5" max="120" id="sf" value="' + ps.focus + '"></label><label class="fld"><span class="f">Nghỉ ngắn</span><input type="number" min="1" max="30" id="ss" value="' + ps.short + '"></label><label class="fld"><span class="f">Nghỉ dài</span><input type="number" min="5" max="60" id="sl" value="' + ps.long + '"></label><label class="fld"><span class="f">Nghỉ dài sau</span><input type="number" min="2" max="8" id="se" value="' + ps.every + '"></label></div>' +
     '<label class="tk" style="margin-top:12px"><input type="checkbox" id="sa"' + (ps.auto ? ' checked' : '') + '> Tự chuyển phiên</label><label class="tk"><input type="checkbox" id="ssd"' + (ps.sound ? ' checked' : '') + '> Chuông báo khi hết giờ (Đô – Rê – Mi nhẹ)</label><button class="btn sm gh" id="stest" style="margin-top:8px">Nghe thử chuông</button></section></div></div>';
   $$('[data-m]', v).forEach(b => b.onclick = () => { pSet(b.dataset.m); route(true); });
+  $$('[data-pr]', v).forEach(b => b.onclick = () => { PV.r = b.dataset.pr; route(true); });
   $('#pgo').onclick = () => { P.run ? pPause() : pStart(); };
   $('#preset').onclick = () => pSet(P.mode);
   $('#pskip').onclick = () => pNext(false);
@@ -822,6 +963,22 @@ reg('pomodoro', v => {
   paint();
 });
 $('#pchip').onclick = () => { location.hash = 'pomodoro'; };
+// ---------- toàn màn hình
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function fsPaint() { const b = $('#fsbtn'); if (!b) return; const on = !!fsEl(); b.innerHTML = on ? '<span aria-hidden="true">⤡</span><span class="fsl"> Thoát toàn màn hình</span>' : '<span aria-hidden="true">⛶</span><span class="fsl"> Toàn màn hình</span>'; b.setAttribute('aria-pressed', on); b.title = (on ? 'Thoát toàn màn hình' : 'Toàn màn hình') + ' (phím F)'; }
+async function fsToggle() {
+  const d = document.documentElement;
+  try {
+    if (fsEl()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (d.requestFullscreen) await d.requestFullscreen({ navigationUI: 'hide' });
+    else if (d.webkitRequestFullscreen) d.webkitRequestFullscreen();
+    else toast('Trình duyệt này không hỗ trợ toàn màn hình. Trên iPhone: bấm Chia sẻ → Thêm vào MH chính, rồi mở LvgnStu từ biểu tượng đó.');
+  } catch (e) { toast('Chưa bật được toàn màn hình'); }
+}
+$('#fsbtn').onclick = fsToggle;
+document.addEventListener('fullscreenchange', fsPaint); document.addEventListener('webkitfullscreenchange', fsPaint);
+document.addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !modalEl && !PWG.open) { const a = document.activeElement; if (a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable || a.closest('.shw'))) return; e.preventDefault(); fsToggle(); } });
+fsPaint();
 
 // ---------- TRANG: Lịch thi
 reg('lichthi', v => {
@@ -876,9 +1033,10 @@ function wordForm(w) {
     '<div class="grid g2" style="margin-top:12px"><label class="fld"><span class="f">Phiên âm</span><input id="vi" value="' + esc(w.ipa) + '" placeholder="/ˈmɪtɪɡeɪt/"></label><label class="fld"><span class="f">Nghĩa Anh – Việt *</span><input id="vv" value="' + esc(w.vi) + '" placeholder="làm giảm nhẹ"></label></div>' +
     '<label class="fld" style="margin-top:12px"><span class="f">Nghĩa Anh – Anh</span><input id="ve" value="' + esc(w.en) + '" placeholder="to make something less harmful or serious"></label>' +
     '<label class="fld" style="margin-top:12px"><span class="f">Ví dụ (mỗi dòng một câu)</span><textarea id="vx" rows="2">' + esc((w.ex || []).join('\n')) + '</textarea></label>' +
-    '<label class="fld" style="margin-top:12px"><span class="f">Ghi chú (collocation, word family…)</span><input id="vn" value="' + esc(w.note) + '"></label>';
+    '<label class="fld" style="margin-top:12px"><span class="f">Collocation</span><input id="vc" value="' + esc(w.col) + '" placeholder="mitigate the risk / effects of…"></label>' +
+    '<label class="fld" style="margin-top:12px"><span class="f">Ghi chú (word family, lưu ý…)</span><input id="vn" value="' + esc(w.note) + '"></label>';
 }
-function readForm() { return { w: $('#vw').value.trim(), pos: $('#vp').value.trim(), ipa: $('#vi').value.trim(), vi: $('#vv').value.trim(), en: $('#ve').value.trim(), ex: $('#vx').value.split('\n').map(s => s.trim()).filter(Boolean), note: $('#vn').value.trim() }; }
+function readForm() { return { w: $('#vw').value.trim(), pos: $('#vp').value.trim(), ipa: $('#vi').value.trim(), vi: $('#vv').value.trim(), en: $('#ve').value.trim(), ex: $('#vx').value.split('\n').map(s => s.trim()).filter(Boolean), col: $('#vc').value.trim(), note: $('#vn').value.trim() }; }
 async function aiLookup(word, ctx) {
   return S.ai.json('Bạn là từ điển Anh–Việt cho học sinh Việt Nam luyện IELTS 8.5 và SAT 1500. Từ/cụm từ: "' + word + '".' + (ctx ? ' Ngữ cảnh: ' + ctx : '') + '\nTrả về DUY NHẤT một JSON object với các khóa: "pos" (loại từ viết tắt tiếng Anh: n, v, adj, adv, prep, conj, phrasal verb, idiom…), "ipa" (phiên âm IPA giọng Anh–Anh, đặt trong /…/), "vi" (nghĩa tiếng Việt ngắn gọn, tối đa 3 nghĩa, ngăn bằng "; "), "en" (định nghĩa Anh–Anh ngắn kiểu từ điển learner), "ex" (mảng 2 câu ví dụ tự nhiên trình độ C1, ưu tiên ngữ cảnh học thuật), "note" (collocation hoặc word family hữu ích, ngắn). Nếu từ có nhiều nghĩa, chọn nghĩa phổ biến nhất trong IELTS/SAT. Kiểm tra kỹ phiên âm.', { modelTier: 'quick' });
 }
@@ -897,10 +1055,22 @@ async function aiFillWord(w, after) {
 const VC = [
   { k: 'w', t: 'Từ / cụm từ', w: 170 }, { k: 'pos', t: 'Loại từ', w: 92 }, { k: 'ipa', t: 'Phiên âm', w: 140 },
   { k: 'vi', t: 'Nghĩa Anh – Việt', w: 210 }, { k: 'en', t: 'Nghĩa Anh – Anh', w: 250 }, { k: 'ex', t: 'Ví dụ', w: 300 },
-  { k: 'note', t: 'Ghi chú', w: 170 }, { k: 'sec', t: 'Phần', w: 128, sel: 1 }, { k: 'd', t: 'Ngày ghi', w: 96, ro: 1 }, { k: 'nx', t: 'Ôn tiếp', w: 108, ro: 1 },
+  { k: 'col', t: 'Collocation', w: 230 }, { k: 'note', t: 'Ghi chú', w: 170 }, { k: 'sec', t: 'Phần', w: 128, sel: 1 }, { k: 'd', t: 'Ngày ghi', w: 96, ro: 1 }, { k: 'nx', t: 'Ôn tiếp', w: 108, ro: 1 },
   { k: 'st', t: 'Tiến độ ôn', w: 118, ro: 1 }, { k: 'mem', t: 'Đã thuộc', w: 84, chk: 1 }
 ];
 const AIK = ['pos', 'ipa', 'vi', 'en', 'ex', 'note'];
+const IMW = 64; // cột ảnh minh hoạ (đứng trước cột Từ)
+const imCell = w => '<td class="im c0" data-im="' + esc(w.id) + '" title="' + (w.img ? 'Bấm để xem / đổi / xoá ảnh' : 'Bấm để chèn ảnh minh hoạ (hoặc kéo thả ảnh vào đây)') + '">' + (w.img ? '<img data-img="' + esc(w.img) + '" alt="Ảnh minh hoạ ' + esc(w.w) + '">' : '<span class="imadd" aria-hidden="true">＋</span>') + '</td>';
+// từ điển tra nhanh: {w} sẽ được thay bằng từ đang chọn / từ gõ vào ô tra
+const DICT0 = [
+  { n: 'Cambridge', u: 'https://dictionary.cambridge.org/dictionary/english/{w}' },
+  { n: 'Oxford Learner’s', u: 'https://www.oxfordlearnersdictionaries.com/search/english/?q={w}' },
+  { n: 'Longman', u: 'https://www.ldoceonline.com/search/english/direct/?q={w}' },
+  { n: 'Ozdic (collocation)', u: 'https://ozdic.com/collocation-dictionary/{w}' },
+  { n: 'YouGlish', u: 'https://youglish.com/pronounce/{w}/english' }
+];
+const dicts = () => Array.isArray(S.st.dicts) ? S.st.dicts : DICT0.map(x => Object.assign({}, x));
+const dictUrl = (d, w) => d.u.includes('{w}') ? d.u.split('{w}').join(encodeURIComponent(String(w || '').trim().toLowerCase())) : d.u;
 const VSt = { sort: 'd', dir: 1, filt: 'all', q: '', sel: { id: 'new', c: 0 }, pin: new Set(), lim: 400, sec: 'all', mon: 'all' };
 const secs = () => Array.isArray(S.st.vsec) ? S.st.vsec : (S.st.vsec = []);
 const secName = id => { const x = id && secs().find(s => s.id === id); return x ? x.n : ''; };
@@ -921,10 +1091,10 @@ function vCell(w, k, t) {
   return esc(vTxt(w, k));
 }
 const tdCls = (w, c, i) => (i === 0 ? 'c1' : '') + (c.ro ? ' rdo' : '') + (c.chk ? ' ck' : '') + ((w.ai || []).includes(c.k) ? ' aif' : '');
-const vRow = (w, r, t) => '<tr data-id="' + esc(w.id) + '"' + (AF.busy.has(w.id) ? ' class="ld"' : '') + '><td class="rh"><button class="rb" data-more="' + esc(w.id) + '" aria-label="Chi tiết ' + esc(w.w) + '">' + (r + 1) + '</button></td>' + VC.map((c, i) => '<td data-c="' + i + '" class="' + tdCls(w, c, i) + '" title="' + esc(c.ro || c.chk ? '' : ((w.ai || []).includes(c.k) ? 'Claude điền — Enter để xác nhận hoặc sửa. ' : '') + vTxt(w, c.k)) + '">' + vCell(w, c.k, t) + '</td>').join('') + '</tr>';
+const vRow = (w, r, t) => '<tr data-id="' + esc(w.id) + '"' + (AF.busy.has(w.id) ? ' class="ld"' : '') + '><td class="rh"><button class="rb" data-more="' + esc(w.id) + '" aria-label="Chi tiết ' + esc(w.w) + '">' + (r + 1) + '</button></td>' + imCell(w) + VC.map((c, i) => '<td data-c="' + i + '" class="' + tdCls(w, c, i) + '" title="' + esc(c.ro || c.chk ? '' : ((w.ai || []).includes(c.k) ? 'Claude điền — Enter để xác nhận hoặc sửa. ' : '') + vTxt(w, c.k)) + '">' + vCell(w, c.k, t) + '</td>').join('') + '</tr>';
 function vRows() {
   const t = today(), q = norm(VSt.q), f = VSt.filt;
-  let L = allW().filter(w => VSt.pin.has(w.id) || (inSec(w, VSt.sec) && (VSt.mon === 'all' || w.d.slice(0, 7) === VSt.mon) && (f === 'all' || (f === 'due' && isDue(w)) || (f === 'learn' && !w.mem) || (f === 'mem' && w.mem) || (f === 'today' && w.d === t) || (f === 'nomean' && !String(w.vi || '').trim())) && (!q || norm(w.w + ' ' + w.vi + ' ' + w.en + ' ' + (w.note || '')).includes(q))));
+  let L = allW().filter(w => VSt.pin.has(w.id) || (inSec(w, VSt.sec) && (VSt.mon === 'all' || w.d.slice(0, 7) === VSt.mon) && (f === 'all' || (f === 'due' && isDue(w)) || (f === 'learn' && !w.mem) || (f === 'mem' && w.mem) || (f === 'today' && w.d === t) || (f === 'nomean' && !String(w.vi || '').trim())) && (!q || norm(w.w + ' ' + w.vi + ' ' + w.en + ' ' + (w.col || '') + ' ' + (w.note || '')).includes(q))));
   const k = VSt.sort, dir = VSt.dir;
   const key = w => k === 'nx' ? (w.mem ? '9999' : w.nx || '') : k === 'st' ? String(w.st || 0).padStart(3, '0') : k === 'mem' ? (w.mem ? '1' : '0') : vTxt(w, k).toLowerCase();
   const c0 = k === 'd' ? (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.ts || 0) - (b.ts || 0) : (a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : (a.ts || 0) - (b.ts || 0); };
@@ -932,11 +1102,34 @@ function vRows() {
 }
 function parseTSV(text) {
   const rows = text.replace(/\r/g, '').split('\n').map(l => l.split('\t')).filter(r => r.some(c => c.trim()));
-  if (rows.length && /^(từ|word|vocab)/i.test(rows[0][0].trim())) rows.shift();
-  return rows.map(r => { const o = { w: (r[0] || '').trim(), pos: (r[1] || '').trim(), ipa: (r[2] || '').trim(), vi: (r[3] || '').trim(), en: (r[4] || '').trim(), ex: (r[5] || '').split(' / ').map(s => s.trim()).filter(Boolean), note: (r[6] || '').trim() }; const sn = norm(r[7]); const sx = sn && secs().find(s => norm(s.n) === sn); if (sx) o.sec = sx.id; return o; }).filter(r => r.w);
+  // thứ tự cột mặc định (giống bảng): Từ · Loại từ · Phiên âm · Nghĩa A–V · Nghĩa A–A · Ví dụ · Collocation · Ghi chú · Phần
+  let ord = ['w', 'pos', 'ipa', 'vi', 'en', 'ex', 'col', 'note', 'sec'];
+  if (rows.length && /^(từ|word|vocab)/i.test(rows[0][0].trim())) {
+    const H = rows.shift().map(h => norm(h)); const M = [['col', /colloc/], ['note', /ghi chu|note/], ['sec', /^phan$|section/], ['pos', /loai|pos|type/], ['ipa', /phien am|ipa|pronun/], ['ex', /vi du|example/], ['en', /anh – anh|anh-anh|anh–anh|english def|definition/], ['vi', /anh – viet|anh-viet|anh–viet|nghia|meaning/], ['w', /^tu|word|vocab/]];
+    const o = H.map(h => { const f = M.find(([, re]) => re.test(h)); return f ? f[0] : ''; }); if (o.filter(Boolean).length >= 2) ord = o;
+  }
+  return rows.map(r => { const g = k => { const i = ord.indexOf(k); return i < 0 ? '' : (r[i] || '').trim(); }; const o = { w: g('w'), pos: g('pos'), ipa: g('ipa'), vi: g('vi'), en: g('en'), ex: g('ex').split(' / ').map(s => s.trim()).filter(Boolean), col: g('col'), note: g('note') }; const sn = norm(g('sec')); const sx = sn && secs().find(s => norm(s.n) === sn); if (sx) o.sec = sx.id; return o; }).filter(r => r.w);
+}
+function dictDialog(after) {
+  const L = dicts().map(x => Object.assign({}, x));
+  modal('<h2>Link từ điển</h2><p class="sm mut" style="margin-top:-6px">Thêm trang tra từ bạn hay dùng. Viết <b>{w}</b> ở chỗ đặt từ cần tra để mở thẳng trang của từ đó, ví dụ <code>https://dictionary.cambridge.org/dictionary/english/{w}</code>. Link không có {w} sẽ mở trang chủ.</p><div id="dls"></div><button class="btn sm gh" id="dladd" style="margin-top:8px">+ Thêm link</button><div class="row" style="margin-top:16px"><button class="btn sm gh" id="dlrs">Khôi phục mặc định</button><span class="sp"></span><button class="btn gh" data-x>Huỷ</button><button class="btn" id="dlok">Lưu</button></div>', m => {
+    m.querySelector('[data-x]').onclick = closeModal;
+    const rows = () => { $('#dls', m).innerHTML = L.map((d, i) => '<div class="dlr" data-i="' + i + '"><input data-f="n" placeholder="Tên (vd: Cambridge)" value="' + esc(d.n) + '" aria-label="Tên từ điển"><input data-f="u" placeholder="https://…{w}" value="' + esc(d.u) + '" aria-label="Link"><button class="btn sm gh" data-up="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="Lên">↑</button><button class="btn sm gh dn" data-rm="' + i + '" aria-label="Xoá">⨯</button></div>').join('') || '<p class="mut sm">Chưa có link nào.</p>';
+      $$('.dlr', m).forEach(r => $$('input', r).forEach(inp => inp.oninput = () => { L[+r.dataset.i][inp.dataset.f] = inp.value; }));
+      $$('[data-rm]', m).forEach(b => b.onclick = () => { L.splice(+b.dataset.rm, 1); rows(); });
+      $$('[data-up]', m).forEach(b => b.onclick = () => { const i = +b.dataset.up; [L[i - 1], L[i]] = [L[i], L[i - 1]]; rows(); }); };
+    rows();
+    $('#dladd', m).onclick = () => { L.push({ n: '', u: '' }); rows(); const I = $$('.dlr input[data-f="n"]', m); I[I.length - 1].focus(); };
+    $('#dlrs', m).onclick = () => { L.splice(0, L.length, ...DICT0.map(x => Object.assign({}, x))); rows(); };
+    $('#dlok', m).onclick = () => {
+      const out = [];
+      for (const d of L) { let u = (d.u || '').trim(), n = (d.n || '').trim(); if (!u && !n) continue; if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; if (!/^https?:\/\/[^\s]+\.[^\s]+/.test(u)) { toast('Link “' + (n || u) + '” chưa đúng'); return; } if (!n) { try { n = new URL(u.replace(/\{w\}/g, 'x')).hostname.replace(/^www\./, ''); } catch (e) { n = 'Từ điển'; } } out.push({ n, u }); }
+      S.st.dicts = out; save(); closeModal(); after();
+    };
+  });
 }
 let tseq = 0;
-function newWord(f) { const k = today(); const w = Object.assign({ w: '', pos: '', ipa: '', vi: '', en: '', ex: [], note: '', sec: curSec() }, f, { id: uid(), d: k, ts: Date.now() + (tseq++ % 1000) / 1000, st: 0, nx: addD(k, 1), mem: false, h: [] }); (S.voc[k] = S.voc[k] || []).push(w); return w; }
+function newWord(f) { const k = today(); const w = Object.assign({ w: '', pos: '', ipa: '', vi: '', en: '', ex: [], col: '', note: '', sec: curSec() }, f, { id: uid(), d: k, ts: Date.now() + (tseq++ % 1000) / 1000, st: 0, nx: addD(k, 1), mem: false, h: [] }); (S.voc[k] = S.voc[k] || []).push(w); return w; }
 // tự điền bằng Claude khi gõ từ mới
 const AF = { q: [], run: 0, busy: new Set(), cb: null, edk: null };
 function applyAI(w, r, skip) {
@@ -992,13 +1185,14 @@ reg('tuvung', v => {
     const sc = {}; let none = 0; ws.forEach(w => { const s = secOf(w); if (s) sc[s] = (sc[s] || 0) + 1; else none++; });
     const grp = VSt.sort === 'd' && VSt.mon === 'all' && ml.length > 1, cs = curSec();
     let body = '', pm = null;
-    shown.forEach((w, r) => { const m = w.d.slice(0, 7); if (grp && m !== pm) { body += '<tr class="mh"><td class="rh"></td><td colspan="' + VC.length + '"><span>' + monL(m) + ' · ' + (mons[m] || 0) + ' từ</span></td></tr>'; pm = m; } body += vRow(w, r, t); });
+    shown.forEach((w, r) => { const m = w.d.slice(0, 7); if (grp && m !== pm) { body += '<tr class="mh"><td class="rh"></td><td colspan="' + (VC.length + 1) + '"><span>' + monL(m) + ' · ' + (mons[m] || 0) + ' từ</span></td></tr>'; pm = m; } body += vRow(w, r, t); });
     const auto = S.ai && S.st.set.auto !== false;
-    v.innerHTML = '<div class="top"><div><h1>Vocabulary</h1><p class="sub">' + ws.length + ' từ · ' + ws.filter(w => w.mem).length + ' đã thuộc · ' + due.length + ' đến hạn ôn. Gõ thẳng vào bảng như Google Sheets; mỗi từ được ôn lại sau 1 – 3 – 7 – 14 – 29 – 59 – 119 ngày kể từ ngày ghi.</p></div><div class="row"><button class="btn" id="vrev"' + (due.length ? '' : ' disabled') + '>Ôn ' + due.length + ' từ đến hạn</button><a class="btn gh" href="#flashcard">Flashcard</a><a class="btn gh" href="#kiemtra">Vocab check</a></div></div>' +
+    v.innerHTML = '<div class="top"><div><h1>Vocabulary</h1><p class="sub">' + ws.length + ' từ · ' + ws.filter(w => w.mem).length + ' đã thuộc · ' + due.length + ' đến hạn ôn. Gõ thẳng vào bảng như Google Sheets; mỗi từ được ôn lại sau 1 – 3 – 7 – 14 – 29 – 59 – 119 ngày kể từ ngày ghi.</p>' +
+      '<div class="dbar" aria-label="Từ điển tra nhanh"><span class="xs mut" style="font-weight:800">📖 Tra từ:</span><input id="dq" placeholder="' + esc((findW(VSt.sel.id) || {}).w || 'gõ từ cần tra') + '" aria-label="Từ cần tra" autocomplete="off">' + dicts().map((d, i) => '<a class="dlk" data-dk="' + i + '" href="' + esc(dictUrl(d, (findW(VSt.sel.id) || {}).w || '')) + '" target="_blank" rel="noopener noreferrer">' + esc(d.n) + '</a>').join('') + '<button class="dlk add" id="ded2" title="Thêm / sửa / xoá link từ điển">✎ Sửa link</button></div></div><div class="row"><button class="btn" id="vrev"' + (due.length ? '' : ' disabled') + '>Ôn ' + due.length + ' từ đến hạn</button><a class="btn gh" href="#flashcard">Flashcard</a><a class="btn gh" href="#kiemtra">Vocab check</a></div></div>' +
       '<div class="mchips" aria-label="Lọc theo tháng ghi"><button class="mc' + (VSt.mon === 'all' ? ' on' : '') + '" data-mon="all" aria-pressed="' + (VSt.mon === 'all') + '">Mọi tháng · ' + nIn + '</button>' + ml.map(m => '<button class="mc' + (VSt.mon === m ? ' on' : '') + '" data-mon="' + m + '" aria-pressed="' + (VSt.mon === m) + '">' + monL(m) + ' · ' + mons[m] + '</button>').join('') + '</div>' +
       '<div class="row" style="margin-bottom:10px">' + (S.ai ? '<button class="btn sm ac" id="vai">Claude điền dòng đang chọn</button><label class="tk sm" style="margin:0"><input type="checkbox" id="vauto"' + (auto ? ' checked' : '') + '> Tự điền khi gõ từ mới</label>' : '') + '<button class="btn sm gh" id="vimp">Dán từ Excel / Sheets</button><button class="btn sm gh" id="vcp">Copy bảng</button><span class="sp"></span><input id="vq" placeholder="Tìm từ hoặc nghĩa" value="' + esc(VSt.q) + '" style="max-width:220px;min-height:38px;padding:6px 10px"><select id="vf" style="width:auto;min-height:38px;padding:6px 10px" aria-label="Lọc">' + [['all', 'Tất cả'], ['due', 'Đến hạn ôn'], ['learn', 'Đang học'], ['mem', 'Đã thuộc'], ['today', 'Ghi hôm nay'], ['nomean', 'Chưa có nghĩa']].map(o => '<option value="' + o[0] + '"' + (VSt.filt === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
-      '<div class="shw tb" tabindex="0" role="grid" aria-label="Bảng từ vựng"><table class="sh"><colgroup><col style="width:46px">' + VC.map(c => '<col style="width:' + c.w + 'px">').join('') + '</colgroup><thead><tr><th class="rh">#</th>' + VC.map((c, i) => '<th data-sort="' + c.k + '"' + (i === 0 ? ' class="c1"' : '') + ' scope="col">' + c.t + (VSt.sort === c.k ? (VSt.dir > 0 ? ' ↑' : ' ↓') : '') + '</th>').join('') + '</tr></thead><tbody>' + body +
-      '<tr class="new" data-id="new"><td class="rh">+</td><td data-c="0" class="c1">Gõ từ mới…</td>' + VC.slice(1).map((c, i) => '<td data-c="' + (i + 1) + '" class="rdo">' + (c.k === 'sec' && cs ? '<span class="sct">' + esc(secName(cs)) + '</span>' : c.k === 'vi' && auto ? '<span class="xs">Enter → Claude tự điền</span>' : '') + '</td>').join('') + '</tr></tbody></table></div>' +
+      '<div class="shw tb" tabindex="0" role="grid" aria-label="Bảng từ vựng"><table class="sh"><colgroup><col style="width:46px"><col style="width:' + IMW + 'px">' + VC.map(c => '<col style="width:' + c.w + 'px">').join('') + '</colgroup><thead><tr><th class="rh">#</th><th class="c0 im" scope="col">Ảnh</th>' + VC.map((c, i) => '<th data-sort="' + c.k + '"' + (i === 0 ? ' class="c1"' : '') + ' scope="col">' + c.t + (VSt.sort === c.k ? (VSt.dir > 0 ? ' ↑' : ' ↓') : '') + '</th>').join('') + '</tr></thead><tbody>' + body +
+      '<tr class="new" data-id="new"><td class="rh">+</td><td class="c0 im"></td><td data-c="0" class="c1">Gõ từ mới…</td>' + VC.slice(1).map((c, i) => '<td data-c="' + (i + 1) + '" class="rdo">' + (c.k === 'sec' && cs ? '<span class="sct">' + esc(secName(cs)) + '</span>' : c.k === 'vi' && auto ? '<span class="xs">Enter → Claude tự điền</span>' : '') + '</td>').join('') + '</tr></tbody></table></div>' +
       '<div class="stabs" role="tablist" aria-label="Phần"><button class="stab' + (VSt.sec === 'all' ? ' on' : '') + '" data-sec="all" role="tab" aria-selected="' + (VSt.sec === 'all') + '">Tất cả <small>' + ws.length + '</small></button>' + secs().map(s => '<button class="stab' + (VSt.sec === s.id ? ' on' : '') + '" data-sec="' + esc(s.id) + '" role="tab" aria-selected="' + (VSt.sec === s.id) + '">' + esc(s.n) + ' <small>' + (sc[s.id] || 0) + '</small>' + (VSt.sec === s.id ? '<span class="stm" title="Đổi tên / xoá phần">▾</span>' : '') + '</button>').join('') + (secs().length && none ? '<button class="stab' + (VSt.sec === '_' ? ' on' : '') + '" data-sec="_" role="tab" aria-selected="' + (VSt.sec === '_') + '">Chưa xếp phần <small>' + none + '</small></button>' : '') + '<button class="stab add" id="secadd">+ Phần mới</button></div>' +
       (rows.length > VSt.lim ? '<button class="btn gh sm" id="vmore" style="margin-top:10px">Hiện thêm ' + (rows.length - VSt.lim) + ' dòng</button>' : '') +
       '<p class="xs mut" style="margin-top:10px">' + (auto ? 'Gõ từ ở dòng cuối rồi Enter: Claude tự điền loại từ, phiên âm, 2 nghĩa, ví dụ, ghi chú vào các ô còn trống. Ô tô tím nhạt là ô Claude vừa điền — bấm vào rồi Enter để xác nhận hoặc sửa lại. ' : '') + 'Bấm 1 lần để chọn ô, bấm lần nữa (hoặc gõ luôn, Enter, F2) để sửa. Enter: lưu và xuống dòng · Tab: sang phải · Shift + Enter trong cột Ví dụ: xuống dòng · Esc: huỷ · Delete: xoá ô (Delete ở cột Từ: xoá cả từ) · Ctrl + C / Ctrl + V như bảng tính. Bấm số thứ tự để xem lịch ôn, nghe phát âm hoặc xoá từ. Các phần (tab dưới bảng) do bạn tự tạo; bấm lại tab đang mở để đổi tên hoặc xoá.</p>';
@@ -1008,8 +1202,8 @@ reg('tuvung', v => {
   };
   const ids = () => [...$$('tbody tr[data-id]', v)].map(tr => tr.dataset.id);
   const tdOf = s => { const tr = $('tbody tr[data-id="' + cssq(s.id) + '"]', v); return tr ? tr.querySelector('td[data-c="' + s.c + '"]') : null; };
-  const ensure = td => { const W = $('.shw', v); if (!W) return; const r = td.getBoundingClientRect(), b = W.getBoundingClientRect(), top = b.top + 38, left = b.left + 46 + VC[0].w; if (r.top < top) W.scrollTop -= top - r.top; else if (r.bottom > b.bottom - 2) W.scrollTop += r.bottom - b.bottom + 2; if (td.dataset.c !== '0') { if (r.left < left) W.scrollLeft -= left - r.left; else if (r.right > b.right - 2) W.scrollLeft += r.right - b.right + 2; } };
-  const mark = () => { $$('td.sel', v).forEach(x => x.classList.remove('sel')); let td = tdOf(VSt.sel); if (!td) { VSt.sel = { id: 'new', c: 0 }; td = tdOf(VSt.sel); } if (td) { td.classList.add('sel'); ensure(td); } };
+  const ensure = td => { const W = $('.shw', v); if (!W) return; const r = td.getBoundingClientRect(), b = W.getBoundingClientRect(), top = b.top + 38, left = b.left + 46 + IMW + VC[0].w; if (r.top < top) W.scrollTop -= top - r.top; else if (r.bottom > b.bottom - 2) W.scrollTop += r.bottom - b.bottom + 2; if (td.dataset.c !== '0') { if (r.left < left) W.scrollLeft -= left - r.left; else if (r.right > b.right - 2) W.scrollLeft += r.right - b.right + 2; } };
+  const mark = () => { if (VSt.dUpd) try { VSt.dUpd(); } catch (e) {} $$('td.sel', v).forEach(x => x.classList.remove('sel')); let td = tdOf(VSt.sel); if (!td) { VSt.sel = { id: 'new', c: 0 }; td = tdOf(VSt.sel); } if (td) { td.classList.add('sel'); ensure(td); } };
   const move = (dr, dc) => { const L = ids(); let r = L.indexOf(VSt.sel.id); if (r < 0) r = L.length - 1; r = Math.max(0, Math.min(L.length - 1, r + dr)); let c = Math.max(0, Math.min(VC.length - 1, VSt.sel.c + dc)); if (L[r] === 'new') c = 0; VSt.sel = { id: L[r], c }; mark(); };
   const refreshRow = id => {
     const tr = $('tbody tr[data-id="' + cssq(id) + '"]', v), w = findW(id); if (!tr || !w) return;
@@ -1064,6 +1258,29 @@ reg('tuvung', v => {
     const ai = $('#vai'); if (ai) ai.onclick = () => aiFillWord(findW(VSt.sel.id), () => draw(true));
     const au = $('#vauto'); if (au) au.onchange = () => { S.st.set.auto = au.checked; save(); toast(au.checked ? 'Đã bật tự điền khi gõ từ mới' : 'Đã tắt tự điền'); draw(); };
     $('#vimp').onclick = () => importDlg('');
+    window.LVIMG.hydrate(W);
+    // từ điển: link luôn theo từ trong ô tra, nếu trống thì theo từ đang chọn
+    const dq = $('#dq'), dUpd = () => { const w = dq.value.trim() || (findW(VSt.sel.id) || {}).w || ''; dq.placeholder = (findW(VSt.sel.id) || {}).w || 'gõ từ cần tra'; $$('[data-dk]', v).forEach(a => { const d = dicts()[+a.dataset.dk]; if (d) a.href = dictUrl(d, w); }); };
+    dq.oninput = dUpd; dq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const a = $('[data-dk]', v); if (a) { dUpd(); a.click(); } } });
+    VSt.dUpd = dUpd;
+    $('#ded2').onclick = () => dictDialog(() => draw());
+    // cột ảnh
+    const imgFor = async (w, files) => { const f = files.find(x => /^image\//.test(x.type)); if (!f) return; try { toast('Đang lưu ảnh…'); const r = await window.LVIMG.put(f, 640, .8); const old = w.img; w.img = r.id; saveDay(w.d); draw(true); if (old) window.LVIMG.del(old); } catch (e) { toast((e && e.msg) || 'Chưa lưu được ảnh'); } };
+    $$('td.im[data-im]', W).forEach(td => {
+      td.addEventListener('dragover', e => { e.preventDefault(); td.classList.add('dz'); });
+      td.addEventListener('dragleave', () => td.classList.remove('dz'));
+      td.addEventListener('drop', e => { e.preventDefault(); td.classList.remove('dz'); const w = findW(td.dataset.im); if (w) imgFor(w, [...(e.dataTransfer.files || [])]); });
+      td.onclick = async e => {
+        e.stopPropagation(); const w = findW(td.dataset.im); if (!w) return;
+        if (!w.img) { const fs = await window.LVIMG.pick(false); if (fs.length) imgFor(w, fs); return; }
+        const u = await window.LVIMG.url(w.img);
+        modal('<div class="row"><h2 style="margin:0;flex:1">' + esc(w.w) + '</h2><button class="btn sm gh" data-x>Đóng</button></div>' + (u ? '<img src="' + esc(u) + '" alt="" style="display:block;max-width:100%;max-height:60vh;margin:12px auto;border-radius:12px">' : '<p class="mut">Không tải được ảnh.</p>') + '<div class="row" style="justify-content:flex-end"><button class="btn gh dn sm" id="imdel">Xoá ảnh</button><button class="btn sm" id="imchg">Đổi ảnh khác</button></div>', m => {
+          m.querySelector('[data-x]').onclick = closeModal;
+          $('#imdel').onclick = () => { const old = w.img; delete w.img; saveDay(w.d); closeModal(); draw(true); window.LVIMG.del(old); };
+          $('#imchg').onclick = async () => { closeModal(); const fs = await window.LVIMG.pick(false); if (fs.length) imgFor(w, fs); };
+        });
+      };
+    });
     $('#vcp').onclick = async () => { const rows = vRows(), txt = VC.map(c => c.k === 'st' ? 'Số lần đã ôn' : c.t).join('\t') + '\n' + rows.map(w => VC.map(c => vTxt(w, c.k).replace(/[\t\n]/g, ' ')).join('\t')).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Đã copy ' + rows.length + ' dòng — dán vào Excel hoặc Google Sheets'); } catch (e) { modal('<h2>Copy bảng</h2><textarea rows="10" readonly>' + esc(txt) + '</textarea><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>Đóng</button></div>', m => { m.querySelector('[data-x]').onclick = closeModal; m.querySelector('textarea').select(); }); } };
     $('#vf').onchange = e => { VSt.filt = e.target.value; VSt.pin.clear(); draw(); };
     $('#vq').oninput = e => { VSt.q = e.target.value; clearTimeout(window.__vqt); window.__vqt = setTimeout(() => { VSt.pin.clear(); draw(); const i = $('#vq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -1120,11 +1337,12 @@ function wordDetails(w, redraw) {
   if (!w) return;
   modal('<div class="row"><div class="word" style="font-size:30px;flex:1;min-width:0;overflow-wrap:anywhere">' + esc(w.w) + '</div><button class="btn sm gh" data-x>Đóng</button></div><div class="ipa">' + esc([w.pos, w.ipa].filter(Boolean).join(' · ')) + ' <button class="btn sm gh" id="dsay">Nghe</button></div>' +
     (w.vi ? '<p style="margin:10px 0 0;font-size:18px"><b>' + esc(w.vi) + '</b></p>' : '<p class="mut">Chưa có nghĩa tiếng Việt — từ này chưa được đưa vào kiểm tra.</p>') + (w.en ? '<p class="mut" style="margin:4px 0 0">' + esc(w.en) + '</p>' : '') +
-    ((w.ex || []).length ? '<ul class="sm" style="padding-left:18px">' + w.ex.map(x => '<li><i>' + esc(x) + '</i></li>').join('') + '</ul>' : '') + (w.note ? '<p class="sm mut">' + esc(w.note) + '</p>' : '') +
+    ((w.ex || []).length ? '<ul class="sm" style="padding-left:18px">' + w.ex.map(x => '<li><i>' + esc(x) + '</i></li>').join('') + '</ul>' : '') + (w.col ? '<p class="sm"><b>Collocation:</b> ' + esc(w.col) + '</p>' : '') + (w.note ? '<p class="sm mut">' + esc(w.note) + '</p>' : '') +
+    (w.img ? '<img data-img="' + esc(w.img) + '" alt="" style="display:block;max-width:100%;max-height:240px;border-radius:12px;margin-top:10px">' : '') +
     '<h3 style="margin-top:14px">Lịch học thuộc (ghi ngày ' + fd(w.d) + ')</h3><div class="srs">' + chips(w) + '</div>' +
     ((w.h || []).length ? '<p class="xs mut" style="margin-top:8px">Lịch sử: ' + w.h.map(x => fds(x[0]) + (x[1] ? ' ✓' : ' ✗')).join(' · ') + '</p>' : '') +
     '<div class="row" style="margin-top:16px">' + (S.ai ? '<button class="btn sm ac" id="dai">Claude điền ô trống</button>' : '') + '<button class="btn sm gh" id="ded">Sửa đầy đủ</button><span class="sp"></span><button class="btn sm gh dn" id="ddel">Xoá từ</button></div>', m => {
-    m.querySelector('[data-x]').onclick = closeModal;
+    m.querySelector('[data-x]').onclick = closeModal; window.LVIMG.hydrate(m);
     $('#dsay').onclick = () => speak(w.w);
     const ai = $('#dai'); if (ai) ai.onclick = () => { closeModal(); aiFillWord(w, redraw); };
     $('#ddel').onclick = () => delWordAsk(w, redraw);
@@ -1228,9 +1446,10 @@ reg('flashcard', v => {
     const o = FC.o, pos = w.pos ? '<span class="pill">' + esc(w.pos) + '</span>' : '', ipa = w.ipa ? '<span class="fcipa">' + esc(w.ipa) + '</span>' : '';
     const word = '<div class="word">' + esc(w.w) + '</div><div class="row" style="justify-content:center;gap:8px;margin-top:6px">' + pos + ipa + '<button class="btn gh sm" data-say aria-label="Nghe phát âm">🔊 Nghe</button></div>';
     const mean = (w.vi ? '<div class="fcvi">' + esc(w.vi) + '</div>' : '') + (w.en ? '<div class="fcen">' + esc(w.en) + '</div>' : '');
-    const more = ((w.ex || []).length ? '<ul class="fcex">' + w.ex.slice(0, 3).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + (w.note ? '<p class="xs mut" style="margin:8px 0 0">' + esc(w.note) + '</p>' : '');
-    if (o.side === 'en') return back ? word + '<hr>' + mean + more : word + '<p class="xs mut" style="margin-top:18px">Nghĩa là gì? Bấm thẻ hoặc phím cách để lật.</p>';
-    return back ? mean + '<hr>' + word + more : mean + '<p class="xs mut" style="margin-top:18px">Từ tiếng Anh là gì? Bấm thẻ hoặc phím cách để lật.</p>';
+    const more = ((w.ex || []).length ? '<ul class="fcex">' + w.ex.slice(0, 3).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + (w.col ? '<p class="xs" style="margin:8px 0 0"><b>Collocation:</b> ' + esc(w.col) + '</p>' : '') + (w.note ? '<p class="xs mut" style="margin:8px 0 0">' + esc(w.note) + '</p>' : '');
+    const pic = w.img ? '<img class="fcimg" data-img="' + esc(w.img) + '" alt="">' : '';
+    if (o.side === 'en') return back ? pic + word + '<hr>' + mean + more : word + '<p class="xs mut" style="margin-top:18px">Nghĩa là gì? Bấm thẻ hoặc phím cách để lật.</p>';
+    return back ? mean + '<hr>' + pic + word + more : pic + mean + '<p class="xs mut" style="margin-top:18px">Từ tiếng Anh là gì? Bấm thẻ hoặc phím cách để lật.</p>';
   };
   const card = () => {
     if (FC.i >= FC.deck.length) return done();
@@ -1243,6 +1462,7 @@ reg('flashcard', v => {
       '<div class="row fcbtn"><button class="btn dn2" id="fbad">Chưa nhớ <kbd>1</kbd></button><button class="btn ok2" id="fok">Nhớ rồi <kbd>2</kbd></button></div>' +
       '<p class="xs mut" style="text-align:center">Phím: cách = lật · ← → = chuyển thẻ · 1 = chưa nhớ · 2 = nhớ rồi. Trên điện thoại: chạm để lật, vuốt trái/phải để chuyển thẻ.</p>';
     const el = $('#fcard'), flip = () => { FC.flip = !FC.flip; el.classList.toggle('fl', FC.flip); };
+    window.LVIMG.hydrate(el);
     el.onclick = e => { if (e.target.closest('[data-say]')) { speak(w.w); return; } flip(); };
     el.addEventListener('pointerdown', e => { px = [e.clientX, e.clientY]; });
     el.addEventListener('pointerup', e => { if (!px) return; const dx = e.clientX - px[0], dy = e.clientY - px[1]; px = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { e.preventDefault(); go(dx < 0 ? 1 : -1); el.dataset.sw = 1; } });
@@ -1564,6 +1784,6 @@ async function boot() {
 }
 function local(why) { S.mode = 'local'; S.st = normSt(LS.get('lv_main')); S.voc = LS.get('lv_voc') || {}; S.why = why || ''; }
 
-window.LV = { dlShim, sjOf, allW, saveDay, findW, reg, regPre, route, esc, $, $$, S, save, toast, modal, closeModal, confirmBox, fd, fds, today, addD, dd, pd, ymd, monday, uid, clone, shuffle, pad, chipSJ, SJ, GOAL, WD, WS, norm, rich, plain, P, BL, BR, band, examList, target, fdt, cssq };
+window.LV = { t2m, m2t, hkL, DOW, weekPlan, ymd2: ymd, dlShim, sjOf, allW, saveDay, findW, reg, regPre, route, esc, $, $$, S, save, toast, modal, closeModal, confirmBox, fd, fds, today, addD, dd, pd, ymd, monday, uid, clone, shuffle, pad, chipSJ, SJ, GOAL, WD, WS, norm, rich, plain, P, BL, BR, band, examList, target, fdt, cssq };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
