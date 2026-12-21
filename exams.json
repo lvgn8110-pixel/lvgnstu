@@ -1,15 +1,15 @@
 {
-  "updated": "2026-12-14",
+  "updated": "2026-12-21",
   "sources": {
     "sat": {
       "url": "https://satsuite.collegeboard.org/sat/dates-deadlines",
-      "checked": "2026-12-14",
+      "checked": "2026-12-21",
       "ok": true,
       "found": 11
     },
     "hsa": {
       "url": "https://hsa.edu.vn/lich-thi/lich-thi-hsa",
-      "checked": "2026-12-14",
+      "checked": "2026-12-21",
       "ok": true,
       "found": 0,
       "msg": "Trang chưa có lịch mới (ngày gần nhất trên trang: 23/05/2026)"
