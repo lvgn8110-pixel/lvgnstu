@@ -216,6 +216,7 @@ function saveDay(k) {
 function allW() { return Object.values(S.voc).flat(); }
 function findW(id) { for (const k in S.voc) { const w = S.voc[k].find(x => x.id === id); if (w) return w; } return null; }
 function prune() {
+  if (!S.st.rm.cfrom) { S.st.rm.cfrom = today(); save(); }
   const lim = addD(today(), -90);
   for (const o of [S.st.ttd, S.st.rm.done]) for (const k of Object.keys(o)) if (k < lim) delete o[k];
   const lim2 = addD(today(), -800); for (const k of Object.keys(S.st.plog)) if (k < lim2) delete S.st.plog[k];
@@ -318,7 +319,7 @@ function hkTask(e, r, i) {
   return ['Lập đề cương ' + m + ': liệt kê các bài/chương thi, hệ thống lý thuyết và công thức', 'Làm bài tập SGK / sách bài tập ' + m + ' các chương thi, đánh dấu dạng còn yếu', 'Ôn lý thuyết 1–2 chương ' + m + ' + làm bài tập vận dụng'][i % 3];
 }
 function tasksFor(ph, s) { return (ph.tk && ph.tk[s]) || TK[s] || TK.khac; }
-function weekPlan(mon) {
+function planRaw(mon) {
   const ph = phaseOf(addD(mon, 3)) || phaseOf(mon) || phaseOf(addD(mon, 6));
   const res = { mon, ph, days: {}, un: [] };
   for (let i = 0; i < 7; i++) res.days[addD(mon, i)] = [];
@@ -368,13 +369,57 @@ function weekPlan(mon) {
     if (!ok) res.un.push(it);
   }
   for (const d in res.days) res.days[d].sort((a, b) => a.a < b.a ? -1 : 1);
+  res.free = slots;
+  return res;
+}
+// ---------- phiên chưa hoàn thành → tự dời sang hôm nay / các ngày sau (không bỏ qua)
+const CARRY_DAYS = 14, CARRY_MAX = 2; // xét các phiên trễ trong 14 ngày gần nhất; mỗi ngày nhận tối đa 2 phiên bù
+const isDone = (d, k) => !!((S.st.rm.done[d] || {})[k]);
+function backlog(t) {
+  const from = [S.st.rm.cfrom || t, addD(t, -CARRY_DAYS)].sort()[1], L = [], cache = {};
+  for (let d = from; d < t; d = addD(d, 1)) {
+    const mon = monday(d), wp = cache[mon] || (cache[mon] = planRaw(mon));
+    for (const x of (wp.days[d] || [])) {
+      if (isDone(d, x.k)) continue;
+      if (x.s === 'hk') { const e = hkL().find(o => x.k.startsWith('hk-' + o.id + '-')); if (!e || e.d <= t) continue; }
+      L.push(Object.assign({}, x, { od: d, ok: x.k }));
+    }
+  }
+  return L;
+}
+function weekPlan(mon) {
+  const res = planRaw(mon), t = today(), end = addD(mon, 6);
+  res.moved = {}; res.debt = 0;
+  if (end < t) return res;
+  const B = backlog(t); if (!B.length) return res;
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes() + 5;
+  const days = Object.keys(res.days).filter(d => d >= t);
+  for (const it of B) {
+    const len = t2m(it.b) - t2m(it.a); let put = false;
+    for (const d of days) {
+      if (res.days[d].filter(x => x.od).length >= CARRY_MAX) continue;
+      let fr = (res.free[d] || []).map(x => x.slice()); if (d === t) fr = fr.map(([x, y]) => [Math.max(x, nowM), y]);
+      let a = null; const j = fr.findIndex(([x, y]) => y - x >= len);
+      if (j >= 0) { a = fr[j][0]; res.free[d] = (res.free[d] || []).map(([x, y]) => x <= a && a + len <= y ? [a + len + BUF, y] : [x, y]).filter(([x, y]) => y - x >= 20); }
+      else {
+        // hết giờ trống: thay phiên thường muộn nhất trong ngày (phiên bị thay sẽ được dời tiếp vào ngày sau)
+        const cand = res.days[d].filter(x => !x.od && x.s !== 'hk' && t2m(x.b) - t2m(x.a) >= len && (d !== t || t2m(x.a) >= nowM)).pop();
+        if (!cand) continue;
+        res.days[d] = res.days[d].filter(x => x !== cand); a = t2m(cand.a);
+      }
+      res.days[d].push(Object.assign({}, it, { k: 'cf-' + it.od + '-' + it.ok, a: m2t(a), b: m2t(a + len), task: '↻ Bù phiên ' + WS[pd(it.od).getDay()] + ' ' + fds(it.od) + ': ' + it.task }));
+      res.days[d].sort((x, y) => x.a < y.a ? -1 : 1);
+      res.moved[it.od + '|' + it.ok] = d; put = true; break;
+    }
+    if (!put) res.debt++;
+  }
   return res;
 }
 function daySched(t) {
   const dow = pd(t).getDay(), out = [];
   for (const r of (S.st.tt[dow] || [])) out.push({ kind: 'tt', id: r.id, a: r.a || '', b: r.b || '', title: r.c || '(chưa ghi nội dung)', tasks: String(r.t || '').split('\n').map(s => s.trim()).filter(Boolean), bu: r.bu });
   const wp = weekPlan(monday(t));
-  for (const s of (wp.days[t] || [])) out.push({ kind: 'rm', id: s.k, a: s.a, b: s.b, s: s.s, title: s.title || SJ[s.s][0], tasks: [s.task] });
+  for (const s of (wp.days[t] || [])) out.push({ kind: 'rm', id: s.k, od: s.od, ok: s.ok, a: s.a, b: s.b, s: s.s, title: s.title || SJ[s.s][0], tasks: [s.task] });
   for (const e of hkOn(t)) out.push({ kind: 'ex', id: 'ex-' + e.id, a: e.a || '', b: e.b || '', title: 'Thi học kì · ' + e.m + (e.ky ? ' (' + e.ky + ')' : ''), tasks: [] });
   if (window.LVGCAL) for (const x of window.LVGCAL.busy(t)) out.push({ kind: 'gc', id: 'gc-' + x.id, a: x.allDay ? '' : m2t(x.s), b: x.allDay ? '' : m2t(Math.min(x.e, 1439)), title: x.t, tasks: [], allDay: x.allDay });
   return out.sort((x, y) => (x.a || '99') < (y.a || '99') ? -1 : 1);
@@ -386,8 +431,8 @@ function schedHTML(items, t) {
     if (it.kind === 'ex') return '<li class="rm" style="--k:var(--bad)"><div class="t">' + esc(it.a) + '<small>' + esc(it.b) + '</small></div><div><div class="who" style="color:var(--bad)">Thi học kì</div><div class="ct" style="font-weight:800">' + esc(it.title) + '</div></div></li>';
     if (it.kind === 'gc') return '<li class="gcl"><div class="t">' + (it.allDay ? 'Cả ngày' : esc(it.a) + '<small>' + esc(it.b) + '</small>') + '</div><div><div class="who mut">Google Calendar</div><div class="ct">' + esc(it.title) + '</div></div></li>';
     if (it.kind === 'rm') {
-      const on = !!rd[it.id];
-      return '<li class="rm' + (on ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + '"><div class="t">' + it.a + '<small>' + it.b + '</small></div><div><div class="who" style="color:' + SJ[it.s][1] + '">Lộ trình · ' + esc(it.title) + '</div><label class="tk ct"><input type="checkbox" data-rm="' + esc(it.id) + '"' + (on ? ' checked' : '') + '> <span>' + rich(it.tasks[0]) + '</span></label></div></li>';
+      const on = it.od ? isDone(it.od, it.ok) : !!rd[it.id];
+      return '<li class="rm' + (on ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + '"><div class="t">' + it.a + '<small>' + it.b + '</small></div><div><div class="who" style="color:' + SJ[it.s][1] + '">Lộ trình · ' + esc(it.title) + (it.od ? ' · học bù' : '') + '</div><label class="tk ct"><input type="checkbox" data-rm="' + esc(it.ok || it.id) + '"' + (it.od ? ' data-rmd="' + it.od + '"' : '') + (on ? ' checked' : '') + '> <span>' + rich(it.tasks[0]) + '</span></label></div></li>';
     }
     const ds = dn[it.id] || [];
     return '<li><div class="t">' + (esc(it.a) || '—') + '<small>' + esc(it.b) + '</small></div><div><div class="ct" style="font-weight:800">' + esc(it.title) + '</div>' +
@@ -395,7 +440,7 @@ function schedHTML(items, t) {
   }).join('') + '</ul>';
 }
 function bindSched(root, t, rerender) {
-  $$('[data-rm]', root).forEach(c => c.onchange = () => { const o = S.st.rm.done[t] || (S.st.rm.done[t] = {}); if (c.checked) o[c.dataset.rm] = 1; else delete o[c.dataset.rm]; save(); rerender(); });
+  $$('[data-rm]', root).forEach(c => c.onchange = () => { const dk = c.dataset.rmd || t, o = S.st.rm.done[dk] || (S.st.rm.done[dk] = {}); if (c.checked) o[c.dataset.rm] = 1; else delete o[c.dataset.rm]; save(); rerender(); });
   $$('[data-tt]', root).forEach(c => c.onchange = () => { const o = S.st.ttd[t] || (S.st.ttd[t] = {}); const a = o[c.dataset.tt] || (o[c.dataset.tt] = []); const i = +c.dataset.i; const j = a.indexOf(i); if (c.checked && j < 0) a.push(i); if (!c.checked && j >= 0) a.splice(j, 1); save(); rerender(); });
 }
 
@@ -818,19 +863,20 @@ reg('lotrinh', v => {
     const t = today(), wp = weekPlan(rmWeek), cur = phaseOf(t), ph = wp.ph;
     const q = ph ? quota(ph) : {};
     const rd = S.st.rm.done;
-    let total = 0, done = 0; for (const d in wp.days) for (const s of wp.days[d]) { total++; if ((rd[d] || {})[s.k]) done++; }
+    let total = 0, done = 0; for (const d in wp.days) for (const s of wp.days[d]) { if (!s.od && wp.moved[d + '|' + s.k]) continue; total++; if (isDone(s.od || d, s.ok || s.k)) done++; }
     v.innerHTML = '<div class="top"><div><h1>Lộ trình đến kỳ thi 2028</h1><p class="sub">IELTS 8.5+ · SAT 1500+ · HSA 130+ · THPT A01. Phiên học được tự xếp vào giờ trống, không trùng thời khóa biểu riêng.</p></div></div>' +
       '<p class="note" style="margin-top:0"><b>Xuất phát ' + fd(BASE.d) + ':</b> ' + esc(BASE.t) + '. Lộ trình bắt đầu từ ngày này; ghi điểm các bài thử vào <a href="#process">Process</a> để theo dõi tiến độ.</p>' +
       '<div class="phs">' + PH.map(p => '<div class="ph' + (cur && cur.id === p.id ? ' now' : t > p.b ? ' past' : '') + '"><b>' + p.id + '. ' + esc(p.n) + '</b>' + fds(p.a) + '/' + p.a.slice(2, 4) + ' – ' + fds(p.b) + '/' + p.b.slice(2, 4) + '</div>').join('') + '</div>' +
       (ph ? '<div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">Giai đoạn ' + ph.id + ': ' + esc(ph.n) + '</h2><span class="sp"></span><span class="pill">' + fd(ph.a) + ' → ' + fd(ph.b) + '</span></div><p style="margin:10px 0 14px">' + esc(ph.goal) + '</p>' + (ph.ms ? '<h3 style="margin:0 0 6px">Mốc cần xong trong giai đoạn</h3><div class="msl">' + ph.ms.map((m, i) => { const on = !!((S.st.rm.ms || {})[ph.id] || {})[i]; return '<label class="tk' + (on ? ' done' : '') + '"><input type="checkbox" data-ms="' + i + '"' + (on ? ' checked' : '') + '> <span>' + rich(m) + '</span></label>'; }).join('') + '</div>' : '') +
         '<details><summary class="btn sm gh">Chỉnh số buổi/tuần</summary><div class="grid g3" style="margin-top:12px">' + Object.keys(q).map(k => '<div class="card" style="padding:12px;box-shadow:none">' + chipSJ(k) + '<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="number" min="0" max="14" value="' + q[k][0] + '" data-qn="' + k + '" aria-label="Số buổi"><span class="sm">buổi ×</span><input type="number" min="20" max="180" step="5" value="' + q[k][1] + '" data-ql="' + k + '" aria-label="Số phút"><span class="sm">phút</span></div></div>').join('') + '</div><button class="btn sm gh" id="qreset" style="margin-top:10px">Về mặc định</button></details></div>' : '<div class="card" style="margin-top:16px"><h2>Ngoài khung lộ trình</h2><p class="mut">Tuần này nằm ngoài các giai đoạn (' + fd(PH[0].a) + ' – ' + fd(PH[PH.length - 1].b) + ').</p></div>') +
-      '<div class="row" style="margin:20px 0 12px"><button class="btn sm gh" id="wprev" aria-label="Tuần trước">←</button><h2 style="margin:0">Tuần ' + fds(rmWeek) + ' – ' + fds(addD(rmWeek, 6)) + '</h2><button class="btn sm gh" id="wnext" aria-label="Tuần sau">→</button><button class="btn sm gh" id="wnow">Tuần này</button><span class="sp"></span><span class="pill">Hoàn thành ' + done + '/' + total + ' phiên</span></div>' +
+      '<div class="row" style="margin:20px 0 12px"><button class="btn sm gh" id="wprev" aria-label="Tuần trước">←</button><h2 style="margin:0">Tuần ' + fds(rmWeek) + ' – ' + fds(addD(rmWeek, 6)) + '</h2><button class="btn sm gh" id="wnext" aria-label="Tuần sau">→</button><button class="btn sm gh" id="wnow">Tuần này</button><span class="sp"></span><span class="pill">Hoàn thành ' + done + '/' + total + ' phiên</span></div><p class="xs mut" style="margin:-4px 0 10px">Phiên nào qua ngày mà chưa tick xong sẽ tự dời sang hôm nay hoặc các ngày sau (đánh dấu “học bù”) — không bị bỏ qua.</p>' +
+      (wp.debt ? '<p class="note">Còn ' + wp.debt + ' phiên chưa hoàn thành chưa có chỗ để dời trong tuần này (mỗi ngày nhận tối đa ' + CARRY_MAX + ' phiên bù) — sẽ tiếp tục được dời sang các ngày sau.</p>' : '') +
       (wp.un.length ? '<p class="note">Không đủ giờ trống cho ' + wp.un.length + ' phiên (' + [...new Set(wp.un.map(u => SJ[u.s][0]))].join(', ') + '). Thêm khung giờ học bên dưới hoặc giảm số buổi.</p>' : '') +
       '<div class="wk">' + Object.keys(wp.days).map(d => {
         const dow = pd(d).getDay(), mine = (S.st.tt[dow] || []).filter(r => r.a).map(r => ({ me: 1, a: r.a, b: r.b, c: r.c })).concat(hkOn(d).map(e => ({ me: 1, ex: 1, a: e.a || '', b: e.b || '', c: 'Thi HK · ' + e.m }))).concat(window.LVGCAL ? window.LVGCAL.busy(d).filter(x => !x.allDay).map(x => ({ me: 1, gc: 1, a: m2t(x.s), b: m2t(Math.min(x.e, 1439)), c: x.t })) : []);
         const items = mine.concat(wp.days[d]).sort((x, y) => x.a < y.a ? -1 : 1);
         return '<div class="day' + (d === t ? ' now' : '') + '"><h4>' + WS[dow] + ' ' + fds(d) + '</h4>' + (items.length ? items.map(it => it.me ? '<div class="it me"' + (it.ex ? ' style="border-left-color:var(--bad);opacity:1"' : it.gc ? ' title="Google Calendar"' : '') + '><b>' + esc(it.a) + '–' + esc(it.b) + '</b>' + esc(it.c || 'Lịch riêng') + '</div>' :
-          '<label class="it' + ((rd[d] || {})[it.k] ? ' done' : '') + '" style="--k:' + SJ[it.s][1] + ';display:block;cursor:pointer"><b>' + it.a + '–' + it.b + ' · ' + esc(it.title || SJ[it.s][0]) + '</b><input type="checkbox" data-d="' + d + '" data-k="' + it.k + '"' + ((rd[d] || {})[it.k] ? ' checked' : '') + ' style="width:16px;height:16px;vertical-align:-3px;margin-right:4px">' + rich(it.task) + '</label>').join('') : '<span class="xs mut">Trống</span>') + '</div>';
+          (() => { const dn = isDone(it.od || d, it.ok || it.k), mv = !it.od && !dn && wp.moved[d + '|' + it.k]; const pend = !it.od && !dn && !mv && d < t && d >= (S.st.rm.cfrom || t) && dd(d, t) <= CARRY_DAYS && (it.s !== 'hk' || hkL().some(o => it.k.startsWith('hk-' + o.id + '-') && o.d > t)); return '<label class="it' + (dn ? ' done' : '') + (mv || pend ? ' mvd' : '') + '" style="--k:' + SJ[it.s][1] + ';display:block;cursor:pointer"><b>' + it.a + '–' + it.b + ' · ' + esc(it.title || SJ[it.s][0]) + (it.od ? ' · học bù' : '') + '</b><input type="checkbox" data-d="' + (it.od || d) + '" data-k="' + esc(it.ok || it.k) + '"' + (dn ? ' checked' : '') + ' style="width:16px;height:16px;vertical-align:-3px;margin-right:4px">' + rich(it.task) + (mv ? '<span class="mvt">↻ Chưa xong · đã dời sang ' + WS[pd(mv).getDay()] + ' ' + fds(mv) + '</span>' : '') + (pend ? '<span class="mvt">↻ Chưa xong · sẽ dời sang ngày còn giờ trống</span>' : '') + '</label>'; })()).join('') : '<span class="xs mut">Trống</span>') + '</div>';
       }).join('') + '</div>' +
       '<section class="card" style="margin-top:16px"><h2>Đề & nguồn luyện thi</h2><p class="sm mut" style="margin-top:-4px">Link trong các phiên lộ trình ở trên mở thẳng tới đề hoặc trang luyện. Nhãn <span class="offb">chính thức</span> là trang của chính tổ chức ra đề; còn lại là trang tổng hợp hoặc trung tâm luyện thi — nên đối chiếu đề gốc.</p><div class="grid g2 res">' + RES.map(([h, c, L]) => '<div><h3 style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:' + c + '"></span>' + esc(h) + '</h3><ul>' + L.map(([a, b, o]) => '<li>' + rich(a) + (o ? ' <span class="offb">chính thức</span>' : '') + '<span class="xs mut"> — ' + rich(b) + '</span></li>').join('') + '</ul></div>').join('') + '</div></section>' +
       '<div class="card" style="margin-top:16px"><h2>Khung giờ có thể học</h2><p class="sm mut" style="margin-top:-4px">Ghi các khoảng, cách nhau bằng dấu phẩy, ví dụ <b>05:30-06:30, 19:30-22:30</b>. Lộ trình chỉ xếp trong các khoảng này, trừ đi giờ trong thời khóa biểu (chừa 10 phút đệm).</p><div class="grid g2">' +

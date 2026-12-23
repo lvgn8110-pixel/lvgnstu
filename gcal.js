@@ -1,5 +1,5 @@
 /* LvgnStu — đồng bộ 2 chiều với Google Calendar
-   • Đẩy lên: lịch Nai's (lặp hằng tuần), lịch thi học kì, và (tuỳ chọn) phiên lộ trình 2 tuần tới
+   • Đẩy lên: lịch Nai's (lặp hằng tuần) và lịch thi học kì — KHÔNG đưa lộ trình lên
      → vào một lịch riêng tên "LvgnStu" trên Google Calendar (không đụng vào lịch chính của bạn).
    • Kéo về: sửa giờ / đổi ngày / đổi tên / xoá một lịch LvgnStu trên Google Calendar → Nai's cập nhật theo.
      Lịch có sẵn trên Google Calendar (lịch chính và lịch bạn chọn) hiện trong Nai's dạng khối xám,
@@ -81,10 +81,7 @@ function desired() {
     out['tt:' + r.id] = { summary: r.c || '(chưa ghi nội dung)', description: String(r.t || ''), start: dt(d, r.a), end: dt(d, r.b), recurrence: ['RRULE:FREQ=WEEKLY'] };
   }
   for (const e of hkL()) { if (!e.d || !e.m || t2m(e.a) == null || t2m(e.b) == null) continue; out['hk:' + e.id] = { summary: 'Thi học kì · ' + e.m, description: e.ky || '', start: dt(e.d, e.a), end: dt(e.d, e.b), colorId: '11' }; }
-  if (c.rm) {
-    const t = today();
-    for (const mon of [monday(t), addD(monday(t), 7)]) { const wp = weekPlan(mon); for (const d in wp.days) { if (d < t) continue; for (const x of wp.days[d]) out['rm:' + d + ':' + x.k] = { summary: (x.s === 'hk' ? '' : 'Lộ trình · ') + (x.title || (SJ[x.s] || SJ.khac)[0]), description: plain(x.task), start: dt(d, x.a), end: dt(d, x.b), colorId: x.s === 'hk' ? '11' : '9' }; } }
-  }
+  // Lộ trình KHÔNG đưa lên Google Calendar (chỉ Nai's + thi học kì)
   return out;
 }
 const hashOf = o => JSON.stringify([o.summary, o.description, o.start.dateTime, o.end.dateTime, o.recurrence || [], o.colorId || '']);
@@ -108,6 +105,14 @@ function applyRemote(id, ev) {
     const m = (ev.summary || '').replace(/^Thi học kì\s*·\s*/i, '').trim();
     Object.assign(x, { d: ymd(s), a, b }); if (m) x.m = m; return ch();
   }
+  return false;
+}
+// mục đã xoá trong LvgnStu nhưng vừa được sửa trên Google → tạo lại theo bản trên Google
+function addLocal(id, ev) {
+  if (!ev.start || !ev.start.dateTime || !ev.end || !ev.end.dateTime) return false;
+  const s = new Date(ev.start.dateTime), e = new Date(ev.end.dateTime), a = hm(s), b = ymd(e) !== ymd(s) ? '23:59' : hm(e);
+  if (id.startsWith('tt:')) { const d = s.getDay(); (S.st.tt[d] = S.st.tt[d] || []).push({ id: id.slice(3), a, b, c: (ev.summary || '').trim() || '(chưa ghi nội dung)', t: strip(ev.description) }); return true; }
+  if (id.startsWith('hk:')) { const m = (ev.summary || '').replace(/^Thi học kì\s*·\s*/i, '').trim(); if (!m) return false; hkL().push({ id: id.slice(3), ky: strip(ev.description) || 'Thi học kì', d: ymd(s), m, a, b }); return true; }
   return false;
 }
 function deleteLocal(id) {
@@ -155,16 +160,16 @@ async function sync(why) {
     for (const ev of await listAll(path, { showDeleted: 'true', maxResults: '2500' })) {
       if (ev.recurringEventId) continue; const p = ev.extendedProperties && ev.extendedProperties.private, id = (p && p.lvid) || rev[ev.id]; if (id) R[id] = ev;
     }
-    // 1) thay đổi trên Google → LvgnStu (chỉ khi trong LvgnStu chưa sửa mục đó)
+    // 1) thay đổi trên Google → LvgnStu. Nếu cùng một mục bị sửa ở cả hai nơi, bản trên Google được giữ.
     let D = desired();
     const wiped = !Object.keys(R).length; // lịch trên Google trống trơn → coi như cần đẩy lại, không xoá gì trong LvgnStu
     for (const id in c.map) {
       const rec = c.map[id], ev = R[id]; if (id.startsWith('rm:')) continue;
-      const localSame = D[id] && hashOf(D[id]) === rec.h;
-      if (!localSame) continue;
       if (!ev && wiped) continue;
       if (!ev || ev.status === 'cancelled') { if (deleteLocal(id)) fromG++; delete c.map[id]; continue; }
-      if (ev.updated !== rec.u && applyRemote(id, ev)) fromG++;
+      if (ev.updated === rec.u) continue;
+      if (D[id] ? applyRemote(id, ev) : addLocal(id, ev)) fromG++;
+      rec.u = ev.updated;
     }
     if (fromG) D = desired();
     // 2) LvgnStu → Google
@@ -232,16 +237,14 @@ async function dialog(after) {
   }
   const st = !on() ? 'Chưa kết nối' : G.st === 'sync' ? 'Đang đồng bộ…' : !ready() ? 'Cần kết nối lại' : G.st === 'err' ? 'Lỗi: ' + G.err : 'Đã kết nối';
   modal('<div class="row"><h2 style="margin:0;flex:1">Google Calendar</h2>' + badge() + '<b class="sm">' + esc(st) + '</b></div>' +
-    '<ul class="sm gcul"><li><b>LvgnStu → Google:</b> lịch Nai\'s (lặp lại mỗi tuần) và lịch thi học kì được đưa vào một lịch riêng tên <b>“LvgnStu”</b> trên Google Calendar — không đụng vào lịch chính của bạn.</li><li><b>Google → LvgnStu:</b> sửa giờ, kéo sang ngày khác, đổi tên hoặc xoá một lịch trong lịch “LvgnStu” trên Google Calendar thì Nai\'s đổi theo. Nếu cùng một mục bị sửa ở cả hai nơi, bản trong LvgnStu được giữ.</li><li>Lịch có sẵn trên Google Calendar (các lịch bạn tick bên dưới) hiện trong Nai\'s dạng khối xám; lộ trình tự né các giờ đó.</li></ul>' +
+    '<ul class="sm gcul"><li><b>LvgnStu → Google:</b> lịch Nai\'s (lặp lại mỗi tuần) và lịch thi học kì (không gồm lộ trình) được đưa vào một lịch riêng tên <b>“LvgnStu”</b> trên Google Calendar — không đụng vào lịch chính của bạn.</li><li><b>Google → LvgnStu:</b> sửa giờ, kéo sang ngày khác, đổi tên hoặc xoá một lịch trong lịch “LvgnStu” trên Google Calendar thì Nai\'s đổi theo. Nếu cùng một mục bị sửa ở cả hai nơi, <b>bản trên Google được giữ</b>.</li><li>Lịch có sẵn trên Google Calendar (các lịch bạn tick bên dưới) hiện trong Nai\'s dạng khối xám; lộ trình tự né các giờ đó.</li></ul>' +
     (on() ? '<p class="xs mut">Lần đồng bộ gần nhất: ' + ago(c.last) + '. Tự đồng bộ khi bạn sửa lịch và mỗi 10 phút, trong lúc còn kết nối.</p>' +
-      '<label class="tk"><input type="checkbox" id="gcrm"' + (c.rm ? ' checked' : '') + '> Đưa cả các phiên lộ trình trong 2 tuần tới lên Google Calendar</label>' +
       '<h3 style="margin-top:14px">Lịch Google hiện trong Nai\'s</h3><div id="gccals" class="sm mut">' + (ready() ? 'Đang tải danh sách lịch…' : 'Kết nối lại để chọn lịch.') + '</div>' : '') +
     '<div class="row" style="margin-top:16px">' + (on() ? '<button class="btn gh dn sm" id="gcoff">Ngắt kết nối</button>' : '') + '<span class="sp"></span><button class="btn gh" data-x>Đóng</button>' + (on() && ready() ? '<button class="btn" id="gcsync">Đồng bộ ngay</button>' : '<button class="btn" id="gcgo">' + (on() ? 'Kết nối lại' : 'Kết nối Google Calendar') + '</button>') + '</div>', async m => {
     const fin = () => { closeModal(); if (after) after(); };
     m.querySelector('[data-x]').onclick = fin;
     const go = $('#gcgo', m); if (go) go.onclick = async () => { go.disabled = true; go.textContent = 'Đang mở cửa sổ Google…'; const ok = await connect(); closeModal(); if (ok) dialog(after); else if (after) after(); };
     const sy = $('#gcsync', m); if (sy) sy.onclick = async () => { sy.disabled = true; sy.textContent = 'Đang đồng bộ…'; await sync('manual'); closeModal(); dialog(after); };
-    const rm = $('#gcrm', m); if (rm) rm.onchange = () => { c.rm = rm.checked; save(); sync('opt'); };
     const off = $('#gcoff', m); if (off) off.onclick = () => modal('<h2>Ngắt kết nối Google Calendar?</h2><p class="sm">LvgnStu sẽ ngừng đồng bộ. Lịch trong Nai\'s vẫn giữ nguyên.</p><label class="tk"><input type="checkbox" id="gcdel"> Xoá luôn lịch “LvgnStu” trên Google Calendar</label><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn gh" data-x>Huỷ</button><button class="btn dn" id="gcok">Ngắt kết nối</button></div>', m2 => { m2.querySelector('[data-x]').onclick = closeModal; $('#gcok', m2).onclick = async () => { const d = $('#gcdel', m2).checked; closeModal(); await disconnect(d); toast('Đã ngắt kết nối Google Calendar'); if (after) after(); }; });
     const box = $('#gccals', m);
     if (box && on() && ready()) {

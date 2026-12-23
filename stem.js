@@ -6,7 +6,7 @@ const DATA = {}, LOADING = {};
 function load(n) {
   if (DATA[n]) return Promise.resolve(DATA[n]);
   if (window.LVDATA && window.LVDATA[n]) return Promise.resolve(DATA[n] = window.LVDATA[n]);
-  if (!LOADING[n]) LOADING[n] = fetch(n + '.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => (DATA[n] = j)).finally(() => { delete LOADING[n]; });
+  if (!LOADING[n]) LOADING[n] = fetch(n + '.json?v=20261220e').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => (DATA[n] = j)).finally(() => { delete LOADING[n]; });
   return LOADING[n];
 }
 // KaTeX đi kèm trang (không phụ thuộc CDN)
@@ -29,6 +29,9 @@ function tex(el) {
   });
 }
 const rt = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+// kí hiệu (ví dụ “v: vận tốc (m/s)”) + bài tập ví dụ có lời giải, đặt dưới công thức của mỗi bài
+const lesX = l => ((l.kh || []).length ? '<div class="khb"><div class="khh">Kí hiệu</div><ul class="kh">' + l.kh.map(k => '<li>' + rt(k) + '</li>').join('') + '</ul></div>' : '') +
+  (l.vd || []).map(v => '<div class="vdb"><div class="khh">Bài tập ví dụ</div><div>' + rt(v.q) + '</div><details class="sol"><summary>Xem lời giải</summary><div>' + rt(v.s) + '</div></details></div>').join('');
 const SUB = { toan: { name: 'math', label: 'Toán', base: 'toan', exam: 'toan-thi', col: 'var(--c-toan)', pre: 'T', full: 90, L: { mc: 12, tf: 4, sa: 6 }, pt: { mc: .25, sa: .5 } }, ly: { name: 'physics', label: 'Vật lý', base: 'ly', exam: 'ly-thi', col: 'var(--c-ly)', pre: 'L', full: 50, L: { mc: 18, tf: 4, sa: 6 }, pt: { mc: .25, sa: .25 } } };
 const TFP = [0, .1, .25, .5, 1];
 const GR = ['10', '11', '12'];
@@ -55,7 +58,7 @@ function gradePage(v, subj, g) {
     v.innerHTML = '<div class="top"><div><a class="btn sm gh" href="#' + X.base + '">← ' + X.label + '</a><h1 style="margin-top:10px">' + X.label + ' ' + g + ' — công thức & lưu ý</h1><p class="sub">Bám SGK Kết nối tri thức (Chương trình 2018). Bấm vào chương để mở; cuối mỗi chương có bài luyện kèm lời giải.</p></div><input id="gq" placeholder="Tìm công thức, ví dụ: tiệm cận" style="max-width:300px" aria-label="Tìm trong ' + X.label + ' ' + g + '"></div>' +
       '<div class="tabs">' + GR.map(x => '<a class="tab' + (x === g ? ' on' : '') + '" href="#' + X.base + '-' + x + '" style="text-decoration:none;color:inherit">Lớp ' + x + '</a>').join('') + '<a class="tab" href="#' + X.exam + '-' + g + '" style="text-decoration:none;color:inherit">' + (subj === 'ly' ? 'Đề online lớp ' + g : 'Luyện đề lớp ' + g) + '</a></div>' +
       chs.map(c => '<details class="ch" data-c="' + c.id + '"><summary><span style="flex:1;min-width:12ch">' + esc(c.t) + '</span><span class="chip" style="font-weight:700">' + c.ls.length + ' bài · ' + c.ex.length + ' câu</span></summary><div class="chb">' +
-        c.ls.map((l, li) => '<div class="les" data-li="' + li + '"><h3>' + esc(l.t) + '</h3><ul class="fl">' + l.f.map(f => '<li>' + rt(f) + '</li>').join('') + '</ul>' + l.n.map(n => '<div class="note"><b>Lưu ý:</b> ' + rt(n) + '</div>').join('') + (l.s.length ? '<div class="row" style="margin-top:8px">' + l.s.map(s => SIMS[s] ? '<a class="btn sm ac" href="#ly-sim-' + s + '">Mô phỏng: ' + esc(SIMS[s].t) + '</a>' : '').join('') + '</div>' : '') + '</div>').join('') +
+        c.ls.map((l, li) => '<div class="les" data-li="' + li + '"><h3>' + esc(l.t) + '</h3><ul class="fl">' + l.f.map(f => '<li>' + rt(f) + '</li>').join('') + '</ul>' + l.n.map(n => '<div class="note"><b>Lưu ý:</b> ' + rt(n) + '</div>').join('') + lesX(l) + (l.s.length ? '<div class="row" style="margin-top:8px">' + l.s.map(s => SIMS[s] ? '<a class="btn sm ac" href="#ly-sim-' + s + '">Mô phỏng: ' + esc(SIMS[s].t) + '</a>' : '').join('') + '</div>' : '') + '</div>').join('') +
         '<div class="row" style="margin-top:16px"><button class="btn" data-prac>Luyện bài chương này (' + c.ex.length + ' câu)</button><button class="btn gh" data-weak>Đánh dấu là phần yếu</button></div></div></details>').join('');
     $$('details.ch', v).forEach(d => {
       d.addEventListener('toggle', () => { if (d.open && !d.dataset.tx) { d.dataset.tx = 1; tex(d); } });
@@ -68,7 +71,7 @@ function gradePage(v, subj, g) {
       const q = gq.value.trim().toLowerCase();
       $$('details.ch', v).forEach(d => {
         const c = chs.find(x => x.id === d.dataset.c); let any = !q || c.t.toLowerCase().includes(q);
-        $$('.les', d).forEach(el => { const l = c.ls[+el.dataset.li]; const hit = !q || (l.t + ' ' + l.f.join(' ') + ' ' + l.n.join(' ')).toLowerCase().includes(q); el.hidden = !hit && !c.t.toLowerCase().includes(q); if (hit) any = true; });
+        $$('.les', d).forEach(el => { const l = c.ls[+el.dataset.li]; const hit = !q || (l.t + ' ' + l.f.join(' ') + ' ' + l.n.join(' ') + ' ' + (l.kh || []).join(' ')).toLowerCase().includes(q); el.hidden = !hit && !c.t.toLowerCase().includes(q); if (hit) any = true; });
         d.hidden = !any; if (q && any && !d.open) d.open = true;
       });
     };
@@ -364,7 +367,7 @@ reg('phanyeu', v => {
       $('#wadd').onclick = () => addWeakDialog('toan', '11', null);
       $$('[data-w]', v).forEach(el => {
         const w = S.st.weak.find(x => x.id === el.dataset.w), c = chapById(DD[w.subj], w.ch);
-        el.querySelector('[data-learn]').onclick = () => { const box = el.querySelector('[data-box]'); if (!box.hidden) { box.hidden = true; return; } const ls = w.li >= 0 ? [c.ls[w.li]] : c.ls; box.innerHTML = ls.map(l => '<div class="les"><h3>' + esc(l.t) + '</h3><ul class="fl">' + l.f.map(f => '<li>' + rt(f) + '</li>').join('') + '</ul>' + l.n.map(n => '<div class="note"><b>Lưu ý:</b> ' + rt(n) + '</div>').join('') + '</div>').join(''); box.hidden = false; tex(box); };
+        el.querySelector('[data-learn]').onclick = () => { const box = el.querySelector('[data-box]'); if (!box.hidden) { box.hidden = true; return; } const ls = w.li >= 0 ? [c.ls[w.li]] : c.ls; box.innerHTML = ls.map(l => '<div class="les"><h3>' + esc(l.t) + '</h3><ul class="fl">' + l.f.map(f => '<li>' + rt(f) + '</li>').join('') + '</ul>' + l.n.map(n => '<div class="note"><b>Lưu ý:</b> ' + rt(n) + '</div>').join('') + lesX(l) + '</div>').join(''); box.hidden = false; tex(box); };
         el.querySelector('[data-prac]').onclick = () => { location.hash = 'phanyeu-luyen-' + w.id; };
         const gb = el.querySelector('[data-gen]'); if (gb) gb.onclick = () => genFor(w, c, gb);
         el.querySelector('[data-done]').onclick = () => { w.done = !w.done; save(); draw(); };
