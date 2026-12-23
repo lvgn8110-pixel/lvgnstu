@@ -9,5 +9,5 @@ window.LVCFG = {
   },
   allowEmail: "lvgn8110@gmail.com",
   // Google Calendar: dán "Client ID" (OAuth, loại Web application) vào đây — xem README, mục "Bật Google Calendar"
-  googleClientId: "DIEN_CLIENT_ID.apps.googleusercontent.com"
+  googleClientId: "518814732881-nirndtmc4jp1051ed6jc370pihci1f3t.apps.googleusercontent.com"
 };
